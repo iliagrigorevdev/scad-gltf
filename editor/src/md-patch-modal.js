@@ -5,6 +5,7 @@ import {
 } from "./diff-utils.js";
 import {
   analyzeMarkdownPatch,
+  analyzeScadPatch,
   applyMarkdownPatchPlan,
   evaluatePatchEntryAgainstFiles,
 } from "./md-utils.js";
@@ -17,12 +18,15 @@ export function openMdPatchModal({
   preferredTargetFile = null,
   initialPatchText = "",
   clipboardNotice = "",
+  isRawScad = false,
+  targetScadName = "main.scad",
   onApply,
 } = {}) {
   const existingOverlay = document.getElementById("mp-modal-overlay");
   if (existingOverlay) existingOverlay.remove();
 
   const existingPaths = Object.keys(currentFilesMap);
+  const rawScadMode = Boolean(isRawScad || existingPaths.length === 0);
   const validPreferredTarget =
     preferredTargetFile &&
     preferredTargetFile !== ALL_MD_FILE_OPTION &&
@@ -30,19 +34,37 @@ export function openMdPatchModal({
       ? preferredTargetFile
       : existingPaths[0] || "";
 
+  const modalTitle = rawScadMode
+    ? "🩹 Patch OpenSCAD Model"
+    : "🩹 Patch Markdown Project";
+  const modeOptionsHtml = rawScadMode
+    ? `
+            <option value="patch">Patch SCAD (SEARCH/REPLACE or Block)</option>
+            <option value="replace">Replace Entire Content</option>
+          `
+    : `
+            <option value="patch">Patch Matching & Add New</option>
+            <option value="single-file">Replace Single File</option>
+            <option value="replace">Replace Entire Document</option>
+          `;
+  const inputHintHtml = rawScadMode
+    ? "Paste AI output (<code>SEARCH/REPLACE</code> hunks or an updated <code>```openscad</code> block) or drop a <code>.scad</code>/<code>.patch</code> file"
+    : "Paste AI output (<code>### filepath</code> blocks, <code>SEARCH/REPLACE</code> hunks, or raw file code) or drop a <code>.md</code>/<code>.patch</code> file";
+  const inputPlaceholder = rawScadMode
+    ? "```openscad\n<<<<<<< SEARCH\n...\n=======\n...\n>>>>>>> REPLACE\n```"
+    : "### scripts/player.gd\n```gdscript\n...\n```";
+
   const overlay = document.createElement("div");
   overlay.id = "mp-modal-overlay";
   overlay.className = "mp-modal-overlay";
 
   overlay.innerHTML = `
-    <div class="mp-modal" role="dialog" aria-modal="true" aria-label="Patch Markdown Project">
+    <div class="mp-modal" role="dialog" aria-modal="true" aria-label="${modalTitle.replace("🩹 ", "")}">
       <div class="mp-header">
         <div class="mp-header-left">
-          <h3>🩹 Patch Markdown Project</h3>
+          <h3>${modalTitle}</h3>
           <select id="mp-mode-select" title="Choose how pasted content is applied">
-            <option value="patch">Patch Matching & Add New</option>
-            <option value="single-file">Replace Single File</option>
-            <option value="replace">Replace Entire Document</option>
+            ${modeOptionsHtml}
           </select>
           <select id="mp-single-target-select" style="display: none" title="Target file to replace"></select>
         </div>
@@ -53,13 +75,13 @@ export function openMdPatchModal({
 
       <div class="mp-input-wrap">
         <div class="mp-input-toolbar">
-          <span class="mp-input-hint">Paste AI output (<code>### filepath</code> blocks, <code>SEARCH/REPLACE</code> hunks, or raw file code) or drop a <code>.md</code>/<code>.patch</code> file</span>
+          <span class="mp-input-hint">${inputHintHtml}</span>
           <div class="mp-input-actions">
             <button type="button" id="mp-paste-clip-btn">📋 Read Clipboard</button>
             <button type="button" id="mp-clear-btn">Clear</button>
           </div>
         </div>
-        <textarea id="mp-input" spellcheck="false" placeholder="### scripts/player.gd&#10;\`\`\`gdscript&#10;...&#10;\`\`\`"></textarea>
+        <textarea id="mp-input" spellcheck="false" placeholder="${inputPlaceholder}"></textarea>
       </div>
 
       <div class="mp-split">
@@ -145,6 +167,12 @@ export function openMdPatchModal({
 
   function autoChooseMode(analysis, rawText) {
     if (userOverrodeMode) return;
+    if (rawScadMode) {
+      modeSelect.value = analysis.isLikelyFullProjectReplacement
+        ? "replace"
+        : "patch";
+      return;
+    }
     if (analysis.entries.length > 0) {
       if (
         analysis.isLikelyFullProjectReplacement &&
@@ -347,7 +375,7 @@ export function openMdPatchModal({
       const infoCol = document.createElement("div");
       infoCol.className = "mp-item-info";
 
-      if (mode === "patch" && item.entry) {
+      if (mode === "patch" && item.entry && !rawScadMode) {
         const pathInput = document.createElement("input");
         pathInput.type = "text";
         pathInput.className = "mp-path-input";
@@ -422,9 +450,11 @@ export function openMdPatchModal({
 
   function refreshAnalysis() {
     const rawText = inputEl.value;
-    const analysis = analyzeMarkdownPatch(currentMd, rawText, {
-      existingFilesMap: currentFilesMap,
-    });
+    const analysis = rawScadMode
+      ? analyzeScadPatch(currentMd, rawText, { targetPath: targetScadName })
+      : analyzeMarkdownPatch(currentMd, rawText, {
+          existingFilesMap: currentFilesMap,
+        });
     autoChooseMode(analysis, rawText);
 
     const mode = modeSelect.value;
@@ -458,6 +488,24 @@ export function openMdPatchModal({
           mode: "replace",
           updatedMd: inputEl.value,
           appliedItems: [],
+          rawText: inputEl.value,
+        });
+      }
+      return;
+    }
+
+    if (rawScadMode) {
+      const applied = currentItems.filter(
+        (i) => i.enabled && i.action !== "unchanged" && i.action !== "error",
+      );
+      if (applied.length === 0) return;
+      const updatedMd = applied[0].newContent;
+      closeModal();
+      if (onApply) {
+        await onApply({
+          mode,
+          updatedMd,
+          appliedItems: applied,
           rawText: inputEl.value,
         });
       }

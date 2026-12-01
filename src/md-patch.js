@@ -4,6 +4,7 @@ import {
   getMarkdownLangFromPath,
   getSafeFenceForContent,
   isFenceClose,
+  isScadFilePath,
   normalizeMarkdownHeaderPath,
   normalizeRepoPath,
   parseFenceOpen,
@@ -715,4 +716,149 @@ export function applyMarkdownPatchPlan(existingMd, planItems) {
   }
 
   return { updatedMd, appliedItems };
+}
+
+function extractFencedBlocks(text) {
+  const lines = String(text ?? "")
+    .replace(/\r\n/g, "\n")
+    .split("\n");
+  const blocks = [];
+  let activeFence = null;
+  let bodyLines = [];
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (activeFence) {
+      if (isFenceClose(line, activeFence.char, activeFence.len)) {
+        blocks.push({
+          info: activeFence.info,
+          content: bodyLines.join("\n"),
+        });
+        activeFence = null;
+        bodyLines = [];
+      } else {
+        bodyLines.push(line);
+      }
+      continue;
+    }
+
+    const fence = parseFenceOpen(line);
+    if (fence) {
+      activeFence = fence;
+      bodyLines = [];
+    }
+  }
+
+  return blocks;
+}
+
+export function analyzeScadPatch(
+  existingScad,
+  patchText,
+  { targetPath = "main.scad" } = {},
+) {
+  const normalizedExisting = String(existingScad ?? "").replace(/\r\n/g, "\n");
+  const normalizedPatch = String(patchText ?? "").replace(/\r\n/g, "\n");
+  const cleanTarget =
+    normalizeRepoPath(
+      normalizeMarkdownHeaderPath(targetPath) ||
+        String(targetPath || "main.scad"),
+    ) || "main.scad";
+  const existingFilesMap = { [cleanTarget]: normalizedExisting };
+
+  if (!normalizedPatch.trim()) {
+    return {
+      entries: [],
+      items: [],
+      existingPaths: [cleanTarget],
+      rootFolder: null,
+      matchedCount: 0,
+      isLikelyFullProjectReplacement: false,
+    };
+  }
+
+  const entries = parseMarkdownPatchEntries(normalizedPatch);
+  if (entries.length > 0) {
+    const hasNonScadOrMulti =
+      entries.length > 1 ||
+      entries[0].isDelete ||
+      (!isScadFilePath(entries[0].filePath) &&
+        !entries[0].hunks &&
+        !entries[0].hasMalformedHunks);
+
+    if (hasNonScadOrMulti) {
+      const mdAnalysis = analyzeMarkdownPatch("", normalizedPatch, {
+        existingFilesMap,
+      });
+      return {
+        ...mdAnalysis,
+        isLikelyFullProjectReplacement: true,
+      };
+    }
+
+    const entry = entries[0];
+    const remappedFrom =
+      normalizeRepoPath(entry.filePath) !== cleanTarget ? entry.filePath : null;
+    const item = evaluatePatchEntryAgainstFiles(
+      entry,
+      cleanTarget,
+      existingFilesMap,
+      remappedFrom,
+    );
+    item.entry = entry;
+    return {
+      entries,
+      items: [item],
+      existingPaths: [cleanTarget],
+      rootFolder: null,
+      matchedCount: 1,
+      isLikelyFullProjectReplacement: false,
+    };
+  }
+
+  const fencedBlocks = extractFencedBlocks(normalizedPatch);
+  let candidateBody = normalizedPatch;
+
+  if (fencedBlocks.length > 0) {
+    const hunkBlocks = fencedBlocks.filter((b) =>
+      /^<{5,9}(?:\s+SEARCH)?\s*$/im.test(b.content),
+    );
+    if (hunkBlocks.length > 0) {
+      candidateBody = hunkBlocks.map((b) => b.content).join("\n");
+    } else {
+      const scadBlock = fencedBlocks.find((b) =>
+        /^(?:openscad|scad)$/i.test(b.info),
+      );
+      candidateBody = (scadBlock || fencedBlocks[0]).content;
+    }
+  }
+
+  const hunks = parseSearchReplaceBlocks(candidateBody);
+  const hasMalformedHunks =
+    hunks === null && /^<{5,9}(?:\s+SEARCH)?\s*$/im.test(candidateBody);
+
+  const syntheticEntry = {
+    filePath: cleanTarget,
+    isDelete: false,
+    content: candidateBody,
+    hunks,
+    hasMalformedHunks,
+  };
+
+  const item = evaluatePatchEntryAgainstFiles(
+    syntheticEntry,
+    cleanTarget,
+    existingFilesMap,
+    null,
+  );
+  item.entry = syntheticEntry;
+
+  return {
+    entries: [],
+    items: [item],
+    existingPaths: [cleanTarget],
+    rootFolder: null,
+    matchedCount: 1,
+    isLikelyFullProjectReplacement: false,
+  };
 }

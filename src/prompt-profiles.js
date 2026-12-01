@@ -1,4 +1,5 @@
 import { generatePrompt } from "./prompt.js";
+import { getSafeFenceForContent } from "./utils.js";
 
 const BASE_PROJECT_PROMPT_OPTIONS = {
   basic: true,
@@ -496,6 +497,14 @@ export function buildProfilePrompt(
   return `=== SYSTEM PROMPT ===\n${systemPrompt}\n\n=== USER REQUEST ===\n${userRequest}`;
 }
 
+function hasMarkdownFileBlocks(content) {
+  return (
+    typeof content === "string" &&
+    /^###\s+\S+\s*$/m.test(content) &&
+    content.includes("```")
+  );
+}
+
 export function getRefinementPatchRules() {
   return `You are refining the existing Markdown project provided above.
 - Output ONLY modified, added, or deleted files so the response can be pasted directly into the editor's Patch tool.
@@ -505,6 +514,30 @@ export function getRefinementPatchRules() {
 ${getRefinementPatchBody()}`;
 }
 
+export function getScadRefinementPatchRules() {
+  return `You are refining the existing OpenSCAD (.scad) model provided above.
+- Output ONLY ONE \`\`\`openscad fenced code block so the response can be pasted directly into the editor's Patch tool (or output the complete updated file if most of it changes).
+- Preferred — \`SEARCH/REPLACE\` hunks inside a single \`\`\`openscad fenced code block (in top-to-bottom order):
+  \`\`\`openscad
+  <<<<<<< SEARCH
+  radius = 5.0;
+  =======
+  radius = 8.0;
+  >>>>>>> REPLACE
+  <<<<<<< SEARCH
+  height = 10.0;
+  =======
+  height = 14.0;
+  >>>>>>> REPLACE
+  \`\`\`
+- Use the exact 7-character markers \`<<<<<<< SEARCH\`, \`=======\`, and \`>>>>>>> REPLACE\` alone on their own lines (no trailing text or comments on marker lines).
+- Each \`SEARCH\` block must be non-empty and match the current file content verbatim (exact whitespace, indentation, and lines, with enough surrounding context to uniquely match the intended occurrence). NEVER use ellipsis or placeholders like \`// ... existing code ...\` inside \`SEARCH\` or \`REPLACE\`.
+- Hunks are applied sequentially from top to bottom; ensure hunks do not overlap or invalidate a later hunk's \`SEARCH\` text.
+- To delete lines, keep the lines in \`SEARCH\` and leave the \`REPLACE\` section empty (\`=======\` followed immediately by \`>>>>>>> REPLACE\`).
+- NEVER output unified diff syntax (\`---\` / \`+++\` / \`@@\` / \`+\` / \`-\` or \`diff\` blocks), and NEVER mix plain replacement code outside \`<<<<<<< SEARCH ... >>>>>>> REPLACE\` markers inside the same fenced block.
+- If most of the file changes, omit \`SEARCH/REPLACE\` markers altogether and output the complete updated OpenSCAD script inside a single \`\`\`openscad fenced code block (preserving any \`/* Model Name: ... */\` comment).`;
+}
+
 export function buildRefinementPrompt({
   projectContent = "",
   refinementRequest = "",
@@ -512,10 +545,23 @@ export function buildRefinementPrompt({
   const normalizedContent = String(projectContent ?? "")
     .replace(/\r\n/g, "\n")
     .trimEnd();
-  const rules = getRefinementPatchRules();
+  const isMdProject = hasMarkdownFileBlocks(normalizedContent);
+  const rules = isMdProject
+    ? getRefinementPatchRules()
+    : getScadRefinementPatchRules();
+
+  let formattedContent = normalizedContent;
+  if (!isMdProject && normalizedContent) {
+    const hasFence = /^\s*(`{3,}|~{3,})/m.test(normalizedContent);
+    if (!hasFence) {
+      const fence = getSafeFenceForContent(normalizedContent);
+      formattedContent = `${fence}openscad\n${normalizedContent}\n${fence}`;
+    }
+  }
+
   const trimmedRequest = String(refinementRequest ?? "").trim();
 
-  let output = `${normalizedContent}\n\n=== REFINEMENT RULES ===\n${rules}`;
+  let output = `${formattedContent}\n\n=== REFINEMENT RULES ===\n${rules}`;
   if (trimmedRequest) {
     output += `\n\n=== REFINEMENT REQUEST ===\n${trimmedRequest}`;
   }

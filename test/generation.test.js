@@ -11,6 +11,7 @@ import {
   generatePrompt,
   buildRefinementPrompt,
   getRefinementPatchRules,
+  getScadRefinementPatchRules,
 } from "../src/prompt.js";
 
 test("Markdown Extraction - Standard Project Files", () => {
@@ -404,4 +405,40 @@ test("Project Prompts - Refinement Prompt Builder", () => {
   const rules = getRefinementPatchRules();
   assert.ok(rules.includes("- Markdown Patch Format:"));
   assert.ok(rules.includes("### my_project/main.scad"));
+});
+
+test("Project Prompts - SCAD Refinement Prompt Builder", () => {
+  const scadContent = "/* Model Name: ring */\ncylinder(r=5, h=2);";
+
+  const withoutRequest = buildRefinementPrompt({
+    projectContent: scadContent,
+  });
+  assert.ok(
+    withoutRequest.startsWith(`\`\`\`openscad\n${scadContent}\n\`\`\``),
+    "Should wrap raw SCAD content in an openscad fence",
+  );
+  assert.ok(withoutRequest.includes("=== REFINEMENT RULES ==="));
+  assert.ok(withoutRequest.includes("OpenSCAD (.scad) model"));
+  assert.ok(withoutRequest.includes("<<<<<<< SEARCH"));
+  assert.ok(!withoutRequest.includes("- Markdown Patch Format:"));
+  assert.ok(!withoutRequest.includes("=== REFINEMENT REQUEST ==="));
+
+  const withRequest = buildRefinementPrompt({
+    projectContent: scadContent,
+    refinementRequest: "Increase radius to 8",
+  });
+  assert.ok(
+    withRequest.endsWith("=== REFINEMENT REQUEST ===\nIncrease radius to 8"),
+  );
+
+  const alreadyFenced = `\`\`\`openscad\n${scadContent}\n\`\`\``;
+  const fencedPrompt = buildRefinementPrompt({
+    projectContent: alreadyFenced,
+  });
+  assert.ok(fencedPrompt.startsWith(alreadyFenced));
+  assert.ok(!fencedPrompt.includes("```openscad\n```openscad"));
+
+  const scadRules = getScadRefinementPatchRules();
+  assert.ok(scadRules.includes("OpenSCAD (.scad) model"));
+  assert.ok(scadRules.includes("<<<<<<< SEARCH"));
 });

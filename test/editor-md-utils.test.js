@@ -15,6 +15,7 @@ import {
   resolveMarkdownPatchTarget,
   evaluatePatchEntryAgainstFiles,
   analyzeMarkdownPatch,
+  analyzeScadPatch,
   applyMarkdownPatchPlan,
 } from "../editor/src/md-utils.js";
 
@@ -607,4 +608,130 @@ test("md-utils - parseMarkdownPatchEntries and analyzeMarkdownPatch handle numbe
       ["delete", "canyon_push_game/old_helper.gd", true],
     ],
   );
+});
+
+test("md-utils - analyzeScadPatch handles SEARCH/REPLACE hunks, fenced blocks, raw SCAD, errors, and Markdown upgrades", () => {
+  const baseScad = [
+    "/* Model Name: gear */",
+    "radius = 5;",
+    "height = 10;",
+    "cylinder(r=radius, h=height, $fn=32);",
+  ].join("\n");
+
+  // 1. SEARCH/REPLACE inside fenced openscad block with surrounding prose
+  const fencedHunk = [
+    "Sure, here is the updated gear:",
+    "",
+    "```openscad",
+    "<<<<<<< SEARCH",
+    "radius = 5;",
+    "=======",
+    "radius = 8;",
+    ">>>>>>> REPLACE",
+    "<<<<<<< SEARCH",
+    "height = 10;",
+    "=======",
+    "height = 16;",
+    ">>>>>>> REPLACE",
+    "```",
+  ].join("\n");
+
+  const res1 = analyzeScadPatch(baseScad, fencedHunk, {
+    targetPath: "gear.scad",
+  });
+  assert.strictEqual(res1.isLikelyFullProjectReplacement, false);
+  assert.strictEqual(res1.items.length, 1);
+  assert.strictEqual(res1.items[0].action, "update");
+  assert.strictEqual(res1.items[0].targetPath, "gear.scad");
+  assert.strictEqual(res1.items[0].isSearchReplace, true);
+  assert.strictEqual(res1.items[0].enabled, true);
+  assert.ok(res1.items[0].newContent.includes("radius = 8;\nheight = 16;"));
+
+  // 2. Bare SEARCH/REPLACE hunks without fences
+  const bareHunk = [
+    "<<<<<<< SEARCH",
+    "$fn=32",
+    "=======",
+    "$fn=64",
+    ">>>>>>> REPLACE",
+  ].join("\n");
+  const res2 = analyzeScadPatch(baseScad, bareHunk, {
+    targetPath: "gear.scad",
+  });
+  assert.strictEqual(res2.items[0].action, "update");
+  assert.ok(res2.items[0].newContent.includes("$fn=64"));
+
+  // 3. Full openscad fenced replacement (strips prose)
+  const fullBlock = "Updated:\n```openscad\nsphere(r=12);\n```\nDone.";
+  const res3 = analyzeScadPatch(baseScad, fullBlock, {
+    targetPath: "gear.scad",
+  });
+  assert.strictEqual(res3.items[0].action, "update");
+  assert.strictEqual(res3.items[0].isSearchReplace, false);
+  assert.strictEqual(res3.items[0].newContent, "sphere(r=12);");
+
+  // 4. Raw SCAD replacement without fences
+  const res4 = analyzeScadPatch(baseScad, "cube([2, 3, 4]);", {
+    targetPath: "gear.scad",
+  });
+  assert.strictEqual(res4.items[0].action, "update");
+  assert.strictEqual(res4.items[0].newContent, "cube([2, 3, 4]);");
+
+  // 5. Unchanged content
+  const resSame = analyzeScadPatch(
+    baseScad,
+    `\`\`\`openscad\n${baseScad}\n\`\`\``,
+    {
+      targetPath: "gear.scad",
+    },
+  );
+  assert.strictEqual(resSame.items[0].action, "unchanged");
+  assert.strictEqual(resSame.items[0].enabled, false);
+
+  // 6. Malformed or unmatched SEARCH/REPLACE produces error
+  const resMalformed = analyzeScadPatch(baseScad, "<<<<<<< SEARCH\nfoo\n");
+  assert.strictEqual(resMalformed.items[0].action, "error");
+  assert.strictEqual(resMalformed.items[0].enabled, false);
+
+  const resUnmatched = analyzeScadPatch(
+    baseScad,
+    "<<<<<<< SEARCH\nnot_in_file();\n=======\nx();\n>>>>>>> REPLACE",
+  );
+  assert.strictEqual(resUnmatched.items[0].action, "error");
+  assert.strictEqual(resUnmatched.items[0].enabled, false);
+
+  // 7. Single ### header targeting a .scad file patches cleanly
+  const singleHeaderPatch = [
+    "### main.scad",
+    "```openscad",
+    "<<<<<<< SEARCH",
+    "radius = 5;",
+    "=======",
+    "radius = 9;",
+    ">>>>>>> REPLACE",
+    "```",
+  ].join("\n");
+  const resSingleHeader = analyzeScadPatch(baseScad, singleHeaderPatch, {
+    targetPath: "gear.scad",
+  });
+  assert.strictEqual(resSingleHeader.isLikelyFullProjectReplacement, false);
+  assert.strictEqual(resSingleHeader.items[0].action, "update");
+  assert.strictEqual(resSingleHeader.items[0].targetPath, "gear.scad");
+  assert.ok(resSingleHeader.items[0].newContent.includes("radius = 9;"));
+
+  // 8. Multi-file Markdown project triggers full replacement mode
+  const multiFileMd = [
+    "### my_proj/project.godot",
+    "```ini",
+    "config_version=5",
+    "```",
+    "### my_proj/gear.scad",
+    "```openscad",
+    "cube(1);",
+    "```",
+  ].join("\n");
+  const resMulti = analyzeScadPatch(baseScad, multiFileMd, {
+    targetPath: "gear.scad",
+  });
+  assert.strictEqual(resMulti.isLikelyFullProjectReplacement, true);
 });

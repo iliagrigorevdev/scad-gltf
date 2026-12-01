@@ -306,5 +306,6 @@ export {
   getEditorPromptProfiles,
   buildProfilePrompt,
   getRefinementPatchRules,
+  getScadRefinementPatchRules,
   buildRefinementPrompt,
 } from "./prompt-profiles.js";

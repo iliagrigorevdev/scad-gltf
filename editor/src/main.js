@@ -1113,7 +1113,11 @@ function syncMdFilesUi(code) {
     entryFileSelect.style.display = "flex";
     if (copyMdFileBtn) copyMdFileBtn.style.display = "flex";
     if (pasteMdFileBtn) pasteMdFileBtn.style.display = "none";
-    if (patchMdBtn) patchMdBtn.style.display = "flex";
+    if (patchMdBtn) {
+      patchMdBtn.style.display = "flex";
+      patchMdBtn.title =
+        "Open Markdown Patcher to review, remap, and apply patches";
+    }
 
     const orderedFiles = [ALL_MD_FILE_OPTION, ...scadFiles, ...otherFiles];
     const currentOptions = Array.from(entryFileSelect.options)
@@ -1176,22 +1180,28 @@ function syncMdFilesUi(code) {
     updateEntryFileSelectStyle(currentEntryFile);
     updateMdButtonsTitles(true, currentEntryFile);
   } else {
+    const hasContent = typeof code === "string" && code.trim().length > 0;
     entryFileSelect.style.display = "none";
     updateEntryFileSelectStyle(null);
     if (copyMdFileBtn) copyMdFileBtn.style.display = "flex";
     if (pasteMdFileBtn) pasteMdFileBtn.style.display = "flex";
-    if (patchMdBtn) patchMdBtn.style.display = "none";
+    if (patchMdBtn) {
+      patchMdBtn.style.display = hasContent ? "flex" : "none";
+      patchMdBtn.title =
+        "Open Patcher to review and apply SCAD/Markdown patches";
+    }
     updateMdButtonsTitles(false, null);
     currentEntryFile = null;
     currentEntryScadFile = null;
   }
   const hasMd = ctx.isMd && ctx.allFiles.length > 0;
+  const hasContent = typeof code === "string" && code.trim().length > 0;
   const hasMdScad = hasMd && ctx.allFiles.some((f) => isScadFilePath(f));
   if (downloadMdBtn) {
     downloadMdBtn.style.display = hasMd ? "flex" : "none";
   }
   if (copyRefinementBtn) {
-    copyRefinementBtn.style.display = hasMd ? "flex" : "none";
+    copyRefinementBtn.style.display = hasContent ? "flex" : "none";
   }
   if (downloadScadBtn) {
     downloadScadBtn.style.display = !hasMd || hasMdScad ? "flex" : "none";
@@ -1476,13 +1486,20 @@ async function applyMdEditWithHistory({
 }
 
 function openPatchModal({ initialPatchText = "", clipboardNotice = "" } = {}) {
-  const ctx = getMdFilesContext(editorEl.value);
+  const content = editorEl.value;
+  const ctx = getMdFilesContext(content);
+  const isRawScad = !ctx.isMd || ctx.allFiles.length === 0;
+  const baseScadName = stripModelExtension(getDownloadName()) || "main";
+  const targetScadName = `${baseScadName}.scad`;
+
   openMdPatchModal({
-    currentMd: editorEl.value,
+    currentMd: content,
     currentFilesMap: ctx.filesMap,
     preferredTargetFile: entryFileSelect.value || currentEntryFile,
     initialPatchText,
     clipboardNotice,
+    isRawScad,
+    targetScadName,
     onApply: async ({ mode, updatedMd, appliedItems }) => {
       if (mode === "replace") {
         await applyMdEditWithHistory({
@@ -1628,8 +1645,7 @@ let copyRefinementTimer = null;
 if (copyRefinementBtn) {
   copyRefinementBtn.onclick = async () => {
     const projectContent = getEditorContent();
-    const ctx = getMdFilesContext(projectContent);
-    if (!ctx.isMd || ctx.allFiles.length === 0) return;
+    if (!projectContent.trim()) return;
 
     const desc = promptDescEl ? promptDescEl.value.trim() : "";
     const refinementPrompt = buildRefinementPromptFromUI(

@@ -288,3 +288,53 @@ test("md-patch-modal - defaults to single-file for raw code and closes on Escape
   document.dispatchEvent({ type: "keydown", key: "Escape" });
   assert.strictEqual(document.getElementById("mp-modal-overlay"), null);
 });
+
+test("md-patch-modal - patches raw SCAD files with SEARCH/REPLACE hunks and returns raw OpenSCAD", async () => {
+  installModalDom();
+
+  const currentScad = "/* Model Name: ring */\nr = 5;\ncylinder(r=r, h=2);";
+  let appliedResult = null;
+
+  openMdPatchModal({
+    currentMd: currentScad,
+    currentFilesMap: {},
+    isRawScad: true,
+    targetScadName: "ring.scad",
+    initialPatchText: [
+      "Here is the refinement:",
+      "```openscad",
+      "<<<<<<< SEARCH",
+      "r = 5;",
+      "=======",
+      "r = 9;",
+      ">>>>>>> REPLACE",
+      "```",
+    ].join("\n"),
+    onApply: async (res) => {
+      appliedResult = res;
+    },
+  });
+
+  const overlay = document.getElementById("mp-modal-overlay");
+  assert.ok(overlay);
+  assert.strictEqual(overlay.querySelector("#mp-mode-select").value, "patch");
+
+  const items = overlay.querySelectorAll(".mp-item");
+  assert.strictEqual(items.length, 1);
+
+  const applyBtn = overlay.querySelector("#mp-apply-btn");
+  assert.strictEqual(applyBtn.disabled, false);
+
+  document.dispatchEvent({ type: "keydown", key: "Enter", ctrlKey: true });
+  await new Promise((r) => setImmediate(r));
+
+  assert.ok(appliedResult);
+  assert.strictEqual(appliedResult.mode, "patch");
+  assert.strictEqual(appliedResult.appliedItems.length, 1);
+  assert.strictEqual(appliedResult.appliedItems[0].targetPath, "ring.scad");
+  assert.strictEqual(
+    appliedResult.updatedMd,
+    "/* Model Name: ring */\nr = 9;\ncylinder(r=r, h=2);",
+  );
+  assert.strictEqual(document.getElementById("mp-modal-overlay"), null);
+});

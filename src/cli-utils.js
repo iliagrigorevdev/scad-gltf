@@ -10,6 +10,7 @@ import {
   extractFilesFromMarkdown,
   extractModelNameFromScad,
   analyzeMarkdownPatch,
+  analyzeScadPatch,
   applyMarkdownPatchPlan,
 } from "./utils.js";
 
@@ -437,6 +438,7 @@ export async function runAutomatedAIFlow(
   const maxIterations = 30;
   let disableImageSupport = false;
   let previousProjectMd = null;
+  let previousScadCode = null;
 
   // Ensure the baseUrl points to the chat completions path
   const endpoint = baseUrl.replace(/\/+$/, "") + "/chat/completions";
@@ -654,10 +656,46 @@ export async function runAutomatedAIFlow(
         let extractedFilename = outputFilename;
 
         if (isRawScad) {
-          const match = finalText.match(
-            /```(?:openscad|scad)?\n([\s\S]*?)```/i,
-          );
-          finalCode = match ? match[1].trim() : finalText.trim();
+          if (previousScadCode) {
+            const analysis = analyzeScadPatch(previousScadCode, finalCode, {
+              targetPath: extractedFilename,
+            });
+            const errorItems = analysis.items.filter(
+              (item) => item.action === "error",
+            );
+            if (errorItems.length > 0) {
+              const errorSummary = errorItems
+                .map((item) => `- ${item.error}`)
+                .join("\n");
+              console.log(
+                `   ⚠️  SCAD patch application failed; requesting fix from AI...`,
+              );
+              messages.push({
+                role: "user",
+                content: `Your OpenSCAD patch failed to apply cleanly:\n${errorSummary}\n\nPlease fix the SEARCH/REPLACE blocks (ensure SEARCH matches the current file verbatim) or output the complete updated OpenSCAD script inside a \`\`\`openscad block.`,
+              });
+              continue;
+            }
+            const appliedItem = analysis.items.find(
+              (item) => item.action === "update" || item.action === "add",
+            );
+            if (appliedItem) {
+              if (appliedItem.isSearchReplace) {
+                console.log(`   🩹 Applied OpenSCAD SEARCH/REPLACE patch.`);
+              }
+              finalCode = appliedItem.newContent;
+            } else {
+              const match = finalText.match(
+                /```(?:openscad|scad)?\r?\n([\s\S]*?)```/i,
+              );
+              finalCode = match ? match[1].trim() : finalText.trim();
+            }
+          } else {
+            const match = finalText.match(
+              /```(?:openscad|scad)?\r?\n([\s\S]*?)```/i,
+            );
+            finalCode = match ? match[1].trim() : finalText.trim();
+          }
 
           extractedFilename = "generated_model.scad";
           let safeName = extractModelNameFromScad(finalCode);
@@ -709,6 +747,7 @@ export async function runAutomatedAIFlow(
         try {
           fs.writeFileSync(tempFilePath, finalCode, "utf-8");
           if (isRawScad) {
+            previousScadCode = finalCode;
             console.log(
               `   Generating OpenSCAD file to preview in a temporary folder...`,
             );
@@ -816,7 +855,7 @@ export async function runAutomatedAIFlow(
             messages.push({
               role: "user",
               content: isRawScad
-                ? `I reviewed the current version. Here is my feedback to improve it:\n\n${feedback}\n\nPlease implement these fixes and output an updated OpenSCAD block.`
+                ? `I reviewed the current version. Here is my feedback to improve it:\n\n${feedback}\n\nPlease implement these fixes using \`SEARCH/REPLACE\` hunks inside a single \`\`\`openscad block (or output the complete updated OpenSCAD script if most of the file changes).`
                 : `I reviewed the current version. Here is my feedback to improve it:\n\n${feedback}\n\nPlease implement these fixes using the Markdown Patch format (\`### filepath\` with \`SEARCH/REPLACE\` hunks or full updated files for modified, added, or deleted files only).`,
             });
           }

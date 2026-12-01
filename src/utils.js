@@ -290,5 +290,6 @@ export {
   resolveMarkdownPatchTarget,
   evaluatePatchEntryAgainstFiles,
   analyzeMarkdownPatch,
+  analyzeScadPatch,
   applyMarkdownPatchPlan,
 } from "./md-patch.js";

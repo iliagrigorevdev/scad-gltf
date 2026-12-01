@@ -367,3 +367,21 @@ test("prompt-ui - buildRefinementPromptFromUI copies project content with refine
   assert.ok(prompt.includes("### my_project/main.scad"));
   assert.ok(prompt.includes("=== REFINEMENT REQUEST ===\nAdd orbit controls"));
 });
+
+test("prompt-ui - buildRefinementPromptFromUI supports raw SCAD files", () => {
+  installStorage();
+  const container = new MiniElement("div");
+  container.innerHTML = PROMPT_UI_HTML;
+  setupPromptToggles(container, "test_refine_scad_key");
+
+  const scadContent = "/* Model Name: box */\ncube([10, 10, 10]);";
+  const prompt = buildRefinementPromptFromUI(container, scadContent, {
+    refinementRequest: "Make the box taller",
+  });
+
+  assert.ok(prompt.startsWith(`\`\`\`openscad\n${scadContent}\n\`\`\``));
+  assert.ok(prompt.includes("=== REFINEMENT RULES ==="));
+  assert.ok(prompt.includes("OpenSCAD (.scad) model"));
+  assert.ok(prompt.includes("<<<<<<< SEARCH"));
+  assert.ok(prompt.endsWith("=== REFINEMENT REQUEST ===\nMake the box taller"));
+});

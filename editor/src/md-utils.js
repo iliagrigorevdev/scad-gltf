@@ -14,6 +14,7 @@ import {
   resolveMarkdownPatchTarget,
   evaluatePatchEntryAgainstFiles,
   analyzeMarkdownPatch,
+  analyzeScadPatch,
   applyMarkdownPatchPlan,
 } from "scad-gltf/utils";
 
@@ -30,6 +31,7 @@ export {
   resolveMarkdownPatchTarget,
   evaluatePatchEntryAgainstFiles,
   analyzeMarkdownPatch,
+  analyzeScadPatch,
   applyMarkdownPatchPlan,
 };
 
