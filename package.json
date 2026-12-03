@@ -59,9 +59,9 @@
     "@modelcontextprotocol/sdk": "^1.32.2",
     "clipboardy": "^5.3.2",
     "express": "^5.3.0",
-    "puppeteer": "^25.18.1"
+    "puppeteer": "^26.0.0"
   },
   "devDependencies": {
-    "prettier": "3.10.1"
+    "prettier": "3.10.2"
   }
 }
