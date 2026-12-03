@@ -23,6 +23,7 @@ test("Prompt Generator - Defaults", () => {
   assert.ok(prompt.includes("armature(animations="));
 
   // Features off by default
+  assert.ok(!prompt.includes("Camera Animation:"));
   assert.ok(!prompt.includes("lazy-union"));
   assert.ok(!prompt.includes("bake("));
   assert.ok(!prompt.includes("light("));
@@ -53,11 +54,25 @@ test("Prompt Generator - Geometry & Output Toggles", () => {
     lazyUnion: true,
     modelName: true,
     lights: true,
+    camera: true,
   });
 
   assert.ok(prompt.includes("lazy-union"), "Should mention lazy-union");
   assert.ok(prompt.includes("Model Name:"), "Should include model naming rule");
   assert.ok(prompt.includes("light(type="), "Should include light syntax");
+  assert.ok(
+    prompt.includes("Camera Animation:"),
+    "Should include camera rule when camera and animation are enabled",
+  );
+
+  const noAnimCameraPrompt = generatePrompt("A gear", {
+    animation: false,
+    camera: true,
+  });
+  assert.ok(
+    !noAnimCameraPrompt.includes("Camera Animation:"),
+    "Should omit camera rule when animation is disabled",
+  );
 
   const noMatNamePrompt = generatePrompt("A gear", { materialName: false });
   assert.ok(

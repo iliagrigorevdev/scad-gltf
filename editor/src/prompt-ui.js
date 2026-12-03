@@ -61,6 +61,7 @@ const OPTION_CONFIG = {
   basic: { id: "opt-pbr-basic", default: true },
   autoSmoothAngle: { id: "opt-pbr-autosmooth", default: true },
   animation: { id: "opt-anim", default: true },
+  camera: { id: "opt-camera", default: false },
   lights: { id: "opt-lights", default: false },
   transmission: { id: "opt-pbr-transmission", default: false },
   clearcoat: { id: "opt-pbr-clearcoat", default: false },
@@ -110,6 +111,7 @@ export const PROMPT_UI_HTML = `
       <label><input type="checkbox" id="opt-pbr-basic" checked /> Basic PBR</label>
       <label><input type="checkbox" id="opt-pbr-autosmooth" checked /> Auto Smooth</label>
       <label><input type="checkbox" id="opt-anim" checked /> Animations</label>
+      <label><input type="checkbox" id="opt-camera" /> Camera</label>
       <label><input type="checkbox" id="opt-lights" /> Lights</label>
     </div>
 
@@ -229,6 +231,15 @@ export function setupPromptToggles(
     return cb.defaultChecked;
   };
 
+  const updateDependentToggles = () => {
+    const animCb = containerElement.querySelector("#opt-anim");
+    const cameraCb = containerElement.querySelector("#opt-camera");
+    if (!cameraCb) return;
+    const disabled = animCb ? !animCb.checked : false;
+    cameraCb.disabled = disabled;
+    cameraCb.closest?.("label")?.classList.toggle("is-disabled", disabled);
+  };
+
   const updateResetButtonState = () => {
     const profileId = getSelectedPromptProfile(containerElement);
     const profile = getPromptProfile(profileId);
@@ -236,7 +247,8 @@ export function setupPromptToggles(
     for (const [optKey, cfg] of Object.entries(OPTION_CONFIG)) {
       const cb = containerElement.querySelector(`#${cfg.id}`);
       if (!cb) continue;
-      const isModified = cb.checked !== getDefaultChecked(profile, optKey, cb);
+      const isModified =
+        !cb.disabled && cb.checked !== getDefaultChecked(profile, optKey, cb);
       if (isModified) {
         hasChanges = true;
       }
@@ -300,6 +312,7 @@ export function setupPromptToggles(
 
     updatePbrState();
     updateBakeState();
+    updateDependentToggles();
     updateResetButtonState();
 
     if (helpTextEl && profile.helpText) {
@@ -338,6 +351,7 @@ export function setupPromptToggles(
 
   containerElement.addEventListener("change", (e) => {
     if (e.target.type === "checkbox") {
+      updateDependentToggles();
       saveSettings();
       updateResetButtonState();
     }
@@ -347,8 +361,8 @@ export function setupPromptToggles(
 export function getPromptOptions(containerElement) {
   const options = {};
   for (const [optKey, cfg] of Object.entries(OPTION_CONFIG)) {
-    options[optKey] =
-      containerElement.querySelector(`#${cfg.id}`)?.checked ?? cfg.default;
+    const cb = containerElement.querySelector(`#${cfg.id}`);
+    options[optKey] = cb ? !cb.disabled && cb.checked : cfg.default;
   }
   return options;
 }

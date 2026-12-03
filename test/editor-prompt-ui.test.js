@@ -268,6 +268,7 @@ test("prompt-ui - setupPromptToggles migrates legacy settings, syncs groups, swi
   assert.strictEqual(getSelectedPromptProfile(container), "scad");
   const opts = getPromptOptions(container);
   assert.strictEqual(opts.lights, true);
+  assert.strictEqual(opts.camera, false);
   assert.strictEqual(opts.transmission, false);
 
   // Extended PBR parent checkbox should be indeterminate because transmission is unchecked
@@ -315,6 +316,44 @@ test("prompt-ui - setupPromptToggles migrates legacy settings, syncs groups, swi
 
   resetBtn.dispatchEvent({ type: "click" });
   assert.strictEqual(getPromptOptions(container).lights, false);
+  assert.strictEqual(resetBtn.classList.contains("has-changes"), false);
+
+  // Verify camera is disabled by default across all profiles, can be toggled/reset,
+  // and is disabled when animation is unchecked
+  const animCb = container.querySelector("#opt-anim");
+  const cameraCb = container.querySelector("#opt-camera");
+  for (const profileId of ["scad", "godot", "bevy", "ue"]) {
+    profileSelect.value = profileId;
+    profileSelect.dispatchEvent({ type: "change" });
+    assert.strictEqual(getPromptOptions(container).camera, false);
+    assert.strictEqual(cameraCb.disabled, false);
+  }
+  cameraCb.checked = true;
+  cameraCb.dispatchEvent({ type: "change" });
+  assert.strictEqual(getPromptOptions(container).camera, true);
+  assert.strictEqual(resetBtn.classList.contains("has-changes"), true);
+
+  animCb.checked = false;
+  animCb.dispatchEvent({ type: "change" });
+  assert.strictEqual(cameraCb.disabled, true);
+  assert.strictEqual(
+    cameraCb.closest("label").classList.contains("is-disabled"),
+    true,
+  );
+  assert.strictEqual(getPromptOptions(container).camera, false);
+
+  animCb.checked = true;
+  animCb.dispatchEvent({ type: "change" });
+  assert.strictEqual(cameraCb.disabled, false);
+  assert.strictEqual(
+    cameraCb.closest("label").classList.contains("is-disabled"),
+    false,
+  );
+  assert.strictEqual(getPromptOptions(container).camera, true);
+
+  resetBtn.dispatchEvent({ type: "click" });
+  assert.strictEqual(getPromptOptions(container).camera, false);
+  assert.strictEqual(cameraCb.disabled, false);
   assert.strictEqual(resetBtn.classList.contains("has-changes"), false);
 });
 

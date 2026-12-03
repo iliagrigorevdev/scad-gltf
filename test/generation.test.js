@@ -330,6 +330,59 @@ test("Prompt Generator - Modular Flags", () => {
     featuresRules.includes("light(type="),
     "Should include lighting rules",
   );
+  assert.ok(
+    !featuresRules.includes("Camera Animation:"),
+    "Should omit camera rule by default",
+  );
+
+  const cameraWithoutAnim = generatePrompt("Flythrough camera", {
+    basic: false,
+    transmission: false,
+    clearcoat: false,
+    sheen: false,
+    emissive: false,
+    specular: false,
+    iridescence: false,
+    animation: false,
+    camera: true,
+  });
+  assert.ok(
+    !cameraWithoutAnim.includes("Camera Animation:"),
+    "Should not add camera rule when animation is disabled",
+  );
+});
+
+test("Project Prompts - Camera Disabled by Default for All Project Types", () => {
+  for (const projectType of ["scad", "godot", "bevy", "ue"]) {
+    const msgs = buildProfileMessages(projectType, { task: "A test scene" });
+    const combined = msgs.map((m) => m.content).join("\n");
+    assert.ok(
+      !combined.includes("Camera Animation:"),
+      `${projectType} should disable camera by default`,
+    );
+
+    const enabledMsgs = buildProfileMessages(projectType, {
+      task: "A test scene",
+      promptOptions: { camera: true },
+    });
+    const enabledCombined = enabledMsgs.map((m) => m.content).join("\n");
+    assert.ok(
+      enabledCombined.includes("Camera Animation:"),
+      `${projectType} should include camera rule when enabled`,
+    );
+
+    const disabledAnimMsgs = buildProfileMessages(projectType, {
+      task: "A test scene",
+      promptOptions: { animation: false, camera: true },
+    });
+    const disabledAnimCombined = disabledAnimMsgs
+      .map((m) => m.content)
+      .join("\n");
+    assert.ok(
+      !disabledAnimCombined.includes("Camera Animation:"),
+      `${projectType} should omit camera rule when animation is disabled`,
+    );
+  }
 });
 
 test("Project Prompts - Follow-up Refinements Patch Format Rules", () => {

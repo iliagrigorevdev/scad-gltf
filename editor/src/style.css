@@ -474,6 +474,10 @@ button.danger:hover {
 .scad-prompt-toggles label.is-modified input[type="checkbox"] {
   accent-color: #f59e0b;
 }
+.scad-prompt-toggles label.is-disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
 .scad-prompt-group {
   background: #2a2a2a;
   padding: 8px;

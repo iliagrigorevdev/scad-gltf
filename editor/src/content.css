@@ -195,6 +195,11 @@
   accent-color: #f59e0b;
 }
 
+.scad-prompt-toggles label.is-disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .scad-prompt-group {
   background: #2a2a2a;
   padding: 10px;

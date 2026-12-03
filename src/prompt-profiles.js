@@ -12,6 +12,7 @@ const BASE_PROJECT_PROMPT_OPTIONS = {
   unlit: true,
   autoSmoothAngle: true,
   animation: true,
+  camera: false,
   lights: false,
   bakeColors: false,
   bakeNormals: false,

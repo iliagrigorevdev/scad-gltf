@@ -29,6 +29,7 @@ export function generatePrompt(description, options = {}) {
     bakeUvs: options.bakeUvs ?? false,
     autoSmoothAngle: options.autoSmoothAngle ?? true,
     animation: options.animation ?? true,
+    camera: options.camera ?? false,
     lazyUnion: options.lazyUnion ?? false,
     modelName: options.modelName ?? true,
     lights: options.lights ?? false,
@@ -148,8 +149,7 @@ export function generatePrompt(description, options = {}) {
   * Placement: The 'skin()' module MUST be placed directly inside the 'armature()', OUTSIDE of the 'bone()' hierarchy. You may include multiple 'skin()' modules if your model has several separate soft-body parts.
   * Weight Function: The 'weights' parameter takes a 3-parameter function evaluating the localized 3D coordinates (x,y,z) of each vertex, returning an array of weights corresponding to the 'bones' array. Example: \`function(x,y,z) [1.0 - (z/10), z/10]\`. The exporter automatically normalizes weights and limits to the 4 strongest bones.
   * Geometry: Meshes must have enough vertices to bend smoothly! Always use a sufficiently high '$fn' (e.g., $fn=32) for curved geometries.
-- Rigid Attachment (Auto-Unioning): Any child meshes placed directly inside a 'bone()' node are rigidly attached to that bone.
-- Camera Animation: You can create an animated glTF camera by naming a bone "Camera" or "camera". You can append numbers or separators to the name (e.g., "Camera1", "Camera_fov60" for Perspective 60 deg FOV, or "Camera_ortho_mag10" for Orthographic, scale 10). Physical parts like "CameraMount" are safely ignored. It will animate just like any other bone! Note: The camera looks forward along the +Y axis, with +Z as its UP direction.
+- Rigid Attachment (Auto-Unioning): Any child meshes placed directly inside a 'bone()' node are rigidly attached to that bone.${opts.camera ? `\n- Camera Animation: You can create an animated glTF camera by naming a bone "Camera" or "camera". You can append numbers or separators to the name (e.g., "Camera1", "Camera_fov60" for Perspective 60 deg FOV, or "Camera_ortho_mag10" for Orthographic, scale 10). Physical parts like "CameraMount" are safely ignored. It will animate just like any other bone! Note: The camera looks forward along the +Y axis, with +Z as its UP direction.` : ""}
 - Animation Data: The 'animations' property is an array of named animation sequences. Each sequence contains an array of tracks defining keyframes for each bone. Format:
   animations = [
     ["AnimationName", [
