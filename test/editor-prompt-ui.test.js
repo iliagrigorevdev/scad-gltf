@@ -210,6 +210,7 @@ const {
   setupPromptToggles,
   getPromptOptions,
   buildPromptFromUI,
+  buildPromptMessagesFromUI,
   buildRefinementPromptFromUI,
 } = await import("../editor/src/prompt-ui.js");
 
@@ -384,4 +385,31 @@ test("prompt-ui - buildRefinementPromptFromUI supports raw SCAD files", () => {
   assert.ok(prompt.includes("OpenSCAD (.scad) model"));
   assert.ok(prompt.includes("<<<<<<< SEARCH"));
   assert.ok(prompt.endsWith("=== REFINEMENT REQUEST ===\nMake the box taller"));
+});
+
+test("prompt-ui - buildPromptMessagesFromUI builds structured chat messages for OpenAI API", () => {
+  installStorage();
+  const container = new MiniElement("div");
+  container.innerHTML = PROMPT_UI_HTML;
+  setupPromptToggles(container, "test_messages_key");
+
+  const scadRes = buildPromptMessagesFromUI(container, "A mechanical gear");
+  assert.strictEqual(scadRes.profileId, "scad");
+  assert.strictEqual(scadRes.isRawScad, true);
+  assert.strictEqual(scadRes.messages.length, 1);
+  assert.strictEqual(scadRes.messages[0].role, "user");
+  assert.ok(scadRes.messages[0].content.includes("A mechanical gear"));
+
+  const profileSelect = container.querySelector("#opt-prompt-profile");
+  profileSelect.value = "godot";
+  profileSelect.dispatchEvent({ type: "change" });
+
+  const godotRes = buildPromptMessagesFromUI(container, "A 3D platformer");
+  assert.strictEqual(godotRes.profileId, "godot");
+  assert.strictEqual(godotRes.isRawScad, false);
+  assert.strictEqual(godotRes.messages.length, 2);
+  assert.strictEqual(godotRes.messages[0].role, "system");
+  assert.ok(godotRes.messages[0].content.includes("Godot 4 developer"));
+  assert.strictEqual(godotRes.messages[1].role, "user");
+  assert.ok(godotRes.messages[1].content.includes("A 3D platformer"));
 });

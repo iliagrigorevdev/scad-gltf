@@ -39,19 +39,19 @@ Unlike standard OpenSCAD, this engine supports **PBR materials**, **hierarchical
 ### Key Capabilities
 
 - **3D Viewport & Media Capture:** Auto-framing camera, wireframe, grid/axes, bloom, custom scene lights/cameras, fullscreen expand mode, GPU path tracing, timeline scrubbing, PNG screenshots, and frame-by-frame animation video recording.
-- **AI Prompt Generator:** Pick a profile (**OpenSCAD Model**, **Godot 4 Project**, **Rust Bevy Project**, or **Unreal Engine 5 Project**), toggle PBR/animation/baking rules, and copy ready-to-paste prompts bundled with engine templates (`addons/scad_importer`, `build.rs`, `Plugins/ScadImporter`). Use **🩹 Copy Refinement Prompt** to send your current model/project with patch-formatting rules for follow-up edits.
+- **AI Prompt Generator & Direct OpenAI-Compatible Generation:** Pick a profile (**OpenSCAD Model**, **Godot 4 Project**, **Rust Bevy Project**, or **Unreal Engine 5 Project**), toggle PBR/animation/baking rules, and either copy ready-to-paste prompts bundled with engine templates (`addons/scad_importer`, `build.rs`, `Plugins/ScadImporter`) or generate directly in the editor via any OpenAI-compatible server (OpenAI, OpenRouter, Ollama, LM Studio, llama.cpp, vLLM). Supports `/models` discovery, SSE streaming with live `<think>` / reasoning preview, optional **Include Editor as Reference**, viewport **📷 Snap Viewport** / **Auto-attach Screenshot** (3D viewer & Godot Web player) or uploaded/pasted reference images with automatic text-only fallback, **✨ Generate with AI**, and **🩹 Refine with AI** (auto-applying clean `SEARCH/REPLACE` or Markdown patches with undo snapshots, or opening the **🩹 Patch** modal on conflicts). Use **🩹 Copy Refinement Prompt** to copy the same patch prompt to your clipboard.
 - **Multi-File Markdown & Patching:** Edit single-file `### filepath` bundles with syntax block highlighting, a cursor-synced file selector, and an interactive **🩹 Patch** modal supporting `<<<<<<< SEARCH` / `>>>>>>> REPLACE` hunks, `(DELETE)` markers, path remapping, single-file replacement, live diffs, and one-click **Undo**.
 - **Local Version History & Comparison:** Auto-saves your draft in `localStorage` and stores named models + up to 50 snapshots per model in `IndexedDB`. Click **🔍 Compare** to inspect **Side-by-Side / Unified** code diffs and **Side-by-Side / Red-Green Overlay** 3D visual diffs across any saved versions.
 - **In-Browser Godot 4 Player & Multi-Engine ZIP Export:** Paste a Godot 4 `.md` project (`project.godot` + `.scad` + `.gd`/`.tscn`) to compile `.scad` assets to `.glb` and run the game directly in WebAssembly (**🎮 Play Godot**) or export a standalone **⬇ Web ZIP**. Any Markdown project (Godot, Bevy, UE5) can also be exported via **⬇ Project ZIP** with precompiled `__scad_glbs/*.glb` fallbacks.
 - **Native Builds via Local Backend:** When connected to `scad-gltf serve`, launch native **Godot**, **Rust (Cargo)**, or **Unreal Engine 5** builds directly from the editor with live log streaming.
 - **URL Loading, Sharing & Embed Mode:** Load external files via `?file=<url>`, share compressed `#c...` links, or check **Embed Share** (`?embed=1`) to share a chromeless fullscreen viewer that auto-launches Godot games. Installable as a PWA.
 
-### Workflow: Building Godot 4 Games with Google AI Studio
+### Workflow: Building Godot 4 Games with AI
 
-1. **Generate a Prompt:** In Scadify's **AI Prompt Generator** tab, select **Godot 4 Project**, describe your game, and click **📋 Copy Prompt to Clipboard**.
-2. **Generate in AI Studio:** Paste the prompt into [Google AI Studio](https://aistudio.google.com/) and copy the resulting single-file Markdown response (preserving `### filepath` headers and code fences).
-3. **Run in Browser:** Paste the Markdown into Scadify's **SCAD Editor**, then click **🎮 Play Godot** to compile assets and play immediately.
-4. **Iterate with Patches:** Ask AI Studio for changes (or use **🩹 Copy Refinement Prompt** in Scadify; you can also copy Godot console errors from **📋 Logs**). Click **🩹 Patch** in Scadify to review diffs and apply `SEARCH/REPLACE` or partial file updates without overwriting untouched files.
+1. **Configure or Copy a Prompt:** In Scadify's **AI Prompt Generator** tab, select **Godot 4 Project** and describe your game. Either enter your OpenAI-compatible Server Base URL / Model and click **✨ Generate with AI** (streaming directly into the editor), or click **📋 Copy Prompt to Clipboard** to paste into [Google AI Studio](https://aistudio.google.com/).
+2. **Import (Clipboard Workflow):** If generating externally, copy the single-file Markdown response (preserving `### filepath` headers and code fences) and paste it into Scadify's **SCAD Editor**.
+3. **Run in Browser:** Click **🎮 Play Godot** to compile `.scad` assets and play immediately in WebAssembly.
+4. **Iterate with Patches:** Describe the changes you want (including any Godot console errors copied from **📋 Logs**) and click **🩹 Refine with AI** to automatically patch the project with undo history—or use **🩹 Copy Refinement Prompt** + **🩹 Patch** to review diffs and apply `SEARCH/REPLACE` updates manually.
 5. **Share:** Check **Embed Share** and click **🔗 Share** to send friends a fullscreen, zero-setup playable link.
 
 ### Google AI Studio Chrome Extension
@@ -250,6 +250,7 @@ const glbData = await convertScadToGltf("cylinder(h=20, r=5);", { wasmUrl });
 import {
   generatePrompt,
   buildProfilePrompt,
+  buildProfileMessages,
   buildRefinementPrompt,
 } from "scad-gltf/prompt";
 
@@ -277,6 +278,12 @@ const scadPrompt = generatePrompt("a futuristic robot arm", {
 
 // 2. Full target-engine prompt ("scad" | "godot" | "bevy" | "ue")
 const godotPrompt = buildProfilePrompt("godot", {
+  task: "A third-person 3D robot platformer",
+  promptOptions: { animation: true, emissive: true },
+});
+
+// 2b. Structured chat messages for OpenAI-compatible /chat/completions APIs
+const godotMessages = buildProfileMessages("godot", {
   task: "A third-person 3D robot platformer",
   promptOptions: { animation: true, emissive: true },
 });

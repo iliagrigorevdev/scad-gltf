@@ -447,10 +447,7 @@ export function getEditorPromptProfiles() {
   return Object.values(PROMPT_PROFILES).filter((p) => p.showInEditor);
 }
 
-/**
- * Builds a complete clipboard-ready prompt for the given profile.
- */
-export function buildProfilePrompt(
+function prepareProfilePromptParts(
   profileId,
   { task, promptOptions = {}, templateFiles = [], referenceFiles = [] } = {},
 ) {
@@ -473,13 +470,46 @@ export function buildProfilePrompt(
     referenceFiles,
   });
 
+  const userRequest = profile.isRawScad
+    ? null
+    : profile.buildInputRequest(effectiveTask, scadPromptRules);
+
+  return { profile, systemPrompt, userRequest };
+}
+
+/**
+ * Builds a complete clipboard-ready prompt for the given profile.
+ */
+export function buildProfilePrompt(profileId, options = {}) {
+  const { profile, systemPrompt, userRequest } = prepareProfilePromptParts(
+    profileId,
+    options,
+  );
+
   if (profile.isRawScad) {
     return systemPrompt;
   }
 
-  const userRequest = profile.buildInputRequest(effectiveTask, scadPromptRules);
-
   return `=== SYSTEM PROMPT ===\n${systemPrompt}\n\n=== USER REQUEST ===\n${userRequest}`;
+}
+
+/**
+ * Builds OpenAI chat completion messages for the given profile.
+ */
+export function buildProfileMessages(profileId, options = {}) {
+  const { profile, systemPrompt, userRequest } = prepareProfilePromptParts(
+    profileId,
+    options,
+  );
+
+  if (profile.isRawScad) {
+    return [{ role: "user", content: systemPrompt }];
+  }
+
+  return [
+    { role: "system", content: systemPrompt },
+    { role: "user", content: userRequest },
+  ];
 }
 
 function hasMarkdownFileBlocks(content) {

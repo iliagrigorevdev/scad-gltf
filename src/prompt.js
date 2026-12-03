@@ -305,6 +305,7 @@ export {
   getPromptProfile,
   getEditorPromptProfiles,
   buildProfilePrompt,
+  buildProfileMessages,
   getRefinementPatchRules,
   getScadRefinementPatchRules,
   buildRefinementPrompt,

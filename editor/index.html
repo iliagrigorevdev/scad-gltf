@@ -76,7 +76,7 @@
 
           <textarea
             id="prompt-desc"
-            style="flex-grow: 1; resize: none"
+            style="flex-grow: 1; min-height: 90px; resize: none"
             placeholder="e.g. A shiny gold ring with an embedded red gem"
           ></textarea>
           <div class="controls-row">
@@ -92,6 +92,153 @@
             >
               🩹 Copy Refinement Prompt
             </button>
+          </div>
+
+          <div id="ai-server-section" class="ai-server-section">
+            <div class="ai-server-header">
+              <div class="ai-server-title-wrap">
+                <h2>OpenAI-Compatible AI</h2>
+                <span id="ai-status-badge" class="ai-status-badge">Ready</span>
+              </div>
+              <button
+                id="ai-settings-toggle-btn"
+                type="button"
+                class="ai-settings-toggle-btn"
+                aria-expanded="true"
+                aria-controls="ai-settings-panel"
+                title="Show or hide OpenAI-compatible server settings"
+              >
+                ⚙ Settings
+              </button>
+            </div>
+
+            <div id="ai-settings-panel" class="ai-settings-panel">
+              <div class="controls-row">
+                <input
+                  type="text"
+                  id="ai-base-url"
+                  placeholder="Server Base URL (e.g. http://localhost:11434/v1)"
+                  title="OpenAI-compatible API Base URL (ending in /v1)"
+                  style="flex: 1; min-width: 0"
+                />
+                <input
+                  type="password"
+                  id="ai-api-key"
+                  placeholder="API Key (optional)"
+                  title="Bearer API Key (optional for local servers like Ollama or LM Studio)"
+                  style="flex: 0.7; min-width: 110px"
+                />
+              </div>
+              <div class="controls-row">
+                <input
+                  type="text"
+                  id="ai-model"
+                  list="ai-models-datalist"
+                  placeholder="Model ID (e.g. gpt-4o, qwen2.5-coder)"
+                  title="Model name sent in chat completion requests"
+                  style="flex: 1; min-width: 0"
+                />
+                <datalist id="ai-models-datalist"></datalist>
+                <button
+                  id="ai-fetch-models-btn"
+                  type="button"
+                  title="Fetch available models from GET /models"
+                >
+                  🔄 Models
+                </button>
+              </div>
+              <div class="controls-row toggles">
+                <label
+                  ><input type="checkbox" id="ai-stream-cb" checked /> Stream
+                  Response</label
+                >
+                <label
+                  title="Automatically capture and attach the 3D/Godot viewport screenshot on Refine (and Generate when Include Editor as Reference is enabled)"
+                  ><input type="checkbox" id="ai-auto-screenshot-cb" />
+                  Auto-attach Screenshot</label
+                >
+                <label
+                  id="ai-include-ref-label"
+                  style="display: none"
+                  title="Include the current editor .scad model(s) as context for new generation"
+                  ><input type="checkbox" id="ai-include-ref-cb" /> Include
+                  Editor as Reference</label
+                >
+              </div>
+            </div>
+
+            <div class="controls-row ai-screenshot-actions">
+              <button
+                id="ai-snap-screenshot-btn"
+                type="button"
+                title="Capture current 3D/Godot viewport screenshot and attach to AI request"
+              >
+                📷 Snap Viewport
+              </button>
+              <button
+                id="ai-add-image-btn"
+                type="button"
+                title="Attach an image file from disk (or paste an image into the prompt box)"
+              >
+                🖼 Add Image
+              </button>
+              <input
+                type="file"
+                id="ai-image-file-input"
+                accept="image/*"
+                multiple
+                style="display: none"
+              />
+            </div>
+
+            <div
+              id="ai-screenshots-strip"
+              class="ai-screenshots-strip"
+              style="display: none"
+            ></div>
+
+            <div class="controls-row">
+              <button
+                id="ai-generate-btn"
+                type="button"
+                class="primary"
+                style="flex: 1"
+              >
+                ✨ Generate with AI
+              </button>
+              <button
+                id="ai-refine-btn"
+                type="button"
+                class="primary"
+                style="display: none; flex: 1"
+                title="Send current editor content + refinement request to AI and apply patch"
+              >
+                🩹 Refine with AI
+              </button>
+              <button
+                id="ai-stop-btn"
+                type="button"
+                class="danger"
+                style="display: none"
+                title="Abort active generation request"
+              >
+                ⏹ Stop
+              </button>
+            </div>
+
+            <div id="ai-output-box" class="ai-output-box" style="display: none">
+              <div class="ai-output-header">
+                <span id="ai-status-text" class="ai-status-text"></span>
+                <button
+                  id="ai-output-clear-btn"
+                  type="button"
+                  title="Hide AI stream output"
+                >
+                  ✕
+                </button>
+              </div>
+              <pre id="ai-stream-preview" class="ai-stream-preview"></pre>
+            </div>
           </div>
         </div>
 

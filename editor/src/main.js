@@ -6,8 +6,14 @@ import {
   PROMPT_UI_HTML,
   setupPromptToggles,
   buildPromptFromUI,
+  buildPromptMessagesFromUI,
   buildRefinementPromptFromUI,
 } from "./prompt-ui.js";
+import {
+  fetchOpenAiModels,
+  unwrapMarkdownCodeResponse,
+  generateWithOpenAi,
+} from "./ai-client.js";
 import {
   extractFilesFromMarkdown,
   extractModelNameFromScad,
@@ -22,6 +28,9 @@ import {
   analyzeMdLines,
   getSafeFenceForContent,
   normalizeRepoPath,
+  analyzeMarkdownPatch,
+  analyzeScadPatch,
+  applyMarkdownPatchPlan,
 } from "./md-utils.js";
 import { openMdPatchModal } from "./md-patch-modal.js";
 import {
@@ -81,6 +90,29 @@ const promptPanel = document.getElementById("prompt-panel");
 const promptDescEl = document.getElementById("prompt-desc");
 const copyPromptBtn = document.getElementById("copy-prompt-btn");
 const copyRefinementBtn = document.getElementById("copy-refinement-btn");
+const aiStatusBadgeEl = document.getElementById("ai-status-badge");
+const aiSettingsToggleBtn = document.getElementById("ai-settings-toggle-btn");
+const aiSettingsPanelEl = document.getElementById("ai-settings-panel");
+const aiBaseUrlEl = document.getElementById("ai-base-url");
+const aiApiKeyEl = document.getElementById("ai-api-key");
+const aiModelEl = document.getElementById("ai-model");
+const aiModelsDatalistEl = document.getElementById("ai-models-datalist");
+const aiFetchModelsBtn = document.getElementById("ai-fetch-models-btn");
+const aiStreamCb = document.getElementById("ai-stream-cb");
+const aiAutoScreenshotCb = document.getElementById("ai-auto-screenshot-cb");
+const aiIncludeRefLabel = document.getElementById("ai-include-ref-label");
+const aiIncludeRefCb = document.getElementById("ai-include-ref-cb");
+const aiSnapScreenshotBtn = document.getElementById("ai-snap-screenshot-btn");
+const aiAddImageBtn = document.getElementById("ai-add-image-btn");
+const aiImageFileInput = document.getElementById("ai-image-file-input");
+const aiScreenshotsStripEl = document.getElementById("ai-screenshots-strip");
+const aiGenerateBtn = document.getElementById("ai-generate-btn");
+const aiRefineBtn = document.getElementById("ai-refine-btn");
+const aiStopBtn = document.getElementById("ai-stop-btn");
+const aiOutputBoxEl = document.getElementById("ai-output-box");
+const aiStatusTextEl = document.getElementById("ai-status-text");
+const aiOutputClearBtn = document.getElementById("ai-output-clear-btn");
+const aiStreamPreviewEl = document.getElementById("ai-stream-preview");
 const modelNameInputEl = document.getElementById("model-name-input");
 const entryFileSelect = document.getElementById("entry-file-select");
 const copyMdFileBtn = document.getElementById("copy-md-file-btn");
@@ -217,6 +249,7 @@ let isGodotProject = false;
 let isGodotPlaying = false;
 let godotIframe = null;
 let godotRunToken = 0;
+let pendingGodotScreenshotResolvers = [];
 const godotScadCache = new Map();
 
 let isUeProject = false;
@@ -1203,6 +1236,12 @@ function syncMdFilesUi(code) {
   if (copyRefinementBtn) {
     copyRefinementBtn.style.display = hasContent ? "flex" : "none";
   }
+  if (aiRefineBtn) {
+    aiRefineBtn.style.display = hasContent && !aiGenerating ? "flex" : "none";
+  }
+  if (aiIncludeRefLabel) {
+    aiIncludeRefLabel.style.display = hasContent ? "flex" : "none";
+  }
   if (downloadScadBtn) {
     downloadScadBtn.style.display = !hasMd || hasMdScad ? "flex" : "none";
     downloadScadBtn.title = hasMd
@@ -1414,6 +1453,7 @@ async function applyMdEditWithHistory({
   snapshotLabel = "Before paste",
   preserveName = true,
   fullReplace = false,
+  toastSummary = null,
 } = {}) {
   const prevState = {
     content: editorEl.value,
@@ -1445,7 +1485,7 @@ async function applyMdEditWithHistory({
       compileAndRender(getEditorContent());
     }
     if (fullReplace) {
-      showMdPatchToast("Replaced document", []);
+      showMdPatchToast(toastSummary || "Replaced document", []);
     }
     return;
   }
@@ -1476,7 +1516,9 @@ async function applyMdEditWithHistory({
   if (counts.update) summaryParts.push(`${counts.update} updated`);
   if (counts.add) summaryParts.push(`${counts.add} added`);
   if (counts.delete) summaryParts.push(`${counts.delete} deleted`);
-  const summary = `Patched ${appliedItems.length} file${appliedItems.length > 1 ? "s" : ""} (${summaryParts.join(", ")})`;
+  const summary =
+    toastSummary ||
+    `Patched ${appliedItems.length} file${appliedItems.length > 1 ? "s" : ""} (${summaryParts.join(", ")})`;
   showMdPatchToast(summary, appliedItems);
 
   const hasScadChange = appliedItems.some((i) => isScadFilePath(i.targetPath));
@@ -1671,6 +1713,759 @@ if (copyRefinementBtn) {
       alert("Failed to copy clipboard: " + err);
     }
   };
+}
+
+// --- OpenAI-Compatible Direct Generation ---
+const AI_SETTINGS_STORAGE_KEY = "scad_editor_ai_settings_v1";
+let aiAbortController = null;
+let aiGenerating = false;
+let aiAttachedScreenshots = [];
+
+function loadAiSettings() {
+  try {
+    const raw = localStorage.getItem(AI_SETTINGS_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveAiSettings() {
+  try {
+    const isSettingsOpen =
+      aiSettingsPanelEl && aiSettingsPanelEl.style.display !== "none";
+    localStorage.setItem(
+      AI_SETTINGS_STORAGE_KEY,
+      JSON.stringify({
+        baseUrl: aiBaseUrlEl ? aiBaseUrlEl.value.trim() : "",
+        apiKey: aiApiKeyEl ? aiApiKeyEl.value : "",
+        model: aiModelEl ? aiModelEl.value.trim() : "",
+        stream: aiStreamCb ? aiStreamCb.checked : true,
+        autoScreenshot: aiAutoScreenshotCb ? aiAutoScreenshotCb.checked : false,
+        includeRef: aiIncludeRefCb ? aiIncludeRefCb.checked : false,
+        settingsOpen: isSettingsOpen,
+      }),
+    );
+  } catch {}
+}
+
+function setAiSettingsVisible(visible) {
+  if (!aiSettingsPanelEl || !aiSettingsToggleBtn) return;
+  aiSettingsPanelEl.style.display = visible ? "flex" : "none";
+  aiSettingsToggleBtn.setAttribute("aria-expanded", String(visible));
+  aiSettingsToggleBtn.classList.toggle("is-open", Boolean(visible));
+}
+
+function setAiStatus(
+  badgeText,
+  badgeKind = "",
+  detailText = "",
+  isError = false,
+) {
+  if (aiStatusBadgeEl) {
+    aiStatusBadgeEl.textContent = badgeText;
+    aiStatusBadgeEl.className = "ai-status-badge";
+    if (badgeKind) {
+      aiStatusBadgeEl.classList.add(`is-${badgeKind}`);
+    }
+  }
+  if (aiStatusTextEl) {
+    aiStatusTextEl.textContent = detailText;
+    aiStatusTextEl.classList.toggle("is-error", Boolean(isError));
+  }
+  if (aiOutputBoxEl && (detailText || isError)) {
+    aiOutputBoxEl.style.display = "flex";
+  }
+}
+
+function setAiGeneratingState(running) {
+  aiGenerating = Boolean(running);
+  if (aiGenerateBtn) aiGenerateBtn.disabled = aiGenerating;
+  if (aiRefineBtn) {
+    aiRefineBtn.disabled = aiGenerating;
+    const hasContent = editorEl.value.trim().length > 0;
+    aiRefineBtn.style.display = hasContent && !aiGenerating ? "flex" : "none";
+  }
+  if (aiFetchModelsBtn) aiFetchModelsBtn.disabled = aiGenerating;
+  if (aiSnapScreenshotBtn) aiSnapScreenshotBtn.disabled = aiGenerating;
+  if (aiAddImageBtn) aiAddImageBtn.disabled = aiGenerating;
+  if (aiStopBtn) aiStopBtn.style.display = aiGenerating ? "flex" : "none";
+}
+
+function updateAiStreamPreview(reasoning, content) {
+  if (!aiOutputBoxEl || !aiStreamPreviewEl) return;
+  const parts = [];
+  if (reasoning) parts.push(`[Thinking]\n${reasoning}`);
+  if (content) parts.push(content);
+  aiStreamPreviewEl.textContent = parts.join("\n\n");
+  aiStreamPreviewEl.scrollTop = aiStreamPreviewEl.scrollHeight;
+}
+
+function getAiReferenceFilesFromEditor() {
+  const code = getEditorContent();
+  if (!code || !code.trim()) return [];
+  const ctx = getMdFilesContext(code);
+  if (ctx.isMd && ctx.allFiles.length > 0) {
+    const scadFiles = ctx.allFiles.filter((f) => isScadFilePath(f));
+    if (scadFiles.length > 0) {
+      return scadFiles.map((f) => ({ path: f, content: ctx.filesMap[f] }));
+    }
+    return ctx.allFiles.map((f) => ({ path: f, content: ctx.filesMap[f] }));
+  }
+  const baseName = stripModelExtension(getDownloadName()) || "reference";
+  return [{ path: `${baseName}.scad`, content: code }];
+}
+
+(function initAiSettingsUi() {
+  const saved = loadAiSettings();
+  if (saved) {
+    if (aiBaseUrlEl && typeof saved.baseUrl === "string") {
+      aiBaseUrlEl.value = saved.baseUrl;
+    }
+    if (aiApiKeyEl && typeof saved.apiKey === "string") {
+      aiApiKeyEl.value = saved.apiKey;
+    }
+    if (aiModelEl && typeof saved.model === "string") {
+      aiModelEl.value = saved.model;
+    }
+    if (aiStreamCb && typeof saved.stream === "boolean") {
+      aiStreamCb.checked = saved.stream;
+    }
+    if (aiAutoScreenshotCb && typeof saved.autoScreenshot === "boolean") {
+      aiAutoScreenshotCb.checked = saved.autoScreenshot;
+    }
+    if (aiIncludeRefCb && typeof saved.includeRef === "boolean") {
+      aiIncludeRefCb.checked = saved.includeRef;
+    }
+    const defaultOpen = !saved.baseUrl;
+    setAiSettingsVisible(
+      typeof saved.settingsOpen === "boolean"
+        ? saved.settingsOpen
+        : defaultOpen,
+    );
+  } else {
+    if (aiBaseUrlEl) aiBaseUrlEl.value = "http://localhost:11434/v1";
+    setAiSettingsVisible(true);
+  }
+
+  for (const el of [
+    aiBaseUrlEl,
+    aiApiKeyEl,
+    aiModelEl,
+    aiStreamCb,
+    aiAutoScreenshotCb,
+    aiIncludeRefCb,
+  ]) {
+    if (el) {
+      el.addEventListener("change", saveAiSettings);
+      if (el.tagName === "INPUT" && el.type !== "checkbox") {
+        el.addEventListener("input", saveAiSettings);
+      }
+    }
+  }
+})();
+
+if (aiSettingsToggleBtn) {
+  aiSettingsToggleBtn.addEventListener("click", () => {
+    const isOpen =
+      aiSettingsPanelEl && aiSettingsPanelEl.style.display !== "none";
+    setAiSettingsVisible(!isOpen);
+    saveAiSettings();
+  });
+}
+
+if (aiOutputClearBtn && aiOutputBoxEl) {
+  aiOutputClearBtn.addEventListener("click", () => {
+    aiOutputBoxEl.style.display = "none";
+  });
+}
+
+if (aiFetchModelsBtn) {
+  aiFetchModelsBtn.addEventListener("click", async () => {
+    const baseUrl = aiBaseUrlEl ? aiBaseUrlEl.value.trim() : "";
+    const apiKey = aiApiKeyEl ? aiApiKeyEl.value : "";
+    if (!baseUrl) {
+      setAiSettingsVisible(true);
+      setAiStatus("Error", "error", "Enter a Server Base URL first.", true);
+      if (aiBaseUrlEl) aiBaseUrlEl.focus();
+      return;
+    }
+
+    const origText = aiFetchModelsBtn.innerText;
+    aiFetchModelsBtn.disabled = true;
+    aiFetchModelsBtn.innerText = "⏳";
+    setAiStatus("Fetching...", "running", `Querying ${baseUrl}/models...`);
+
+    try {
+      const models = await fetchOpenAiModels({ baseUrl, apiKey });
+      if (aiModelsDatalistEl) {
+        aiModelsDatalistEl.innerHTML = "";
+        for (const id of models) {
+          const opt = document.createElement("option");
+          opt.value = id;
+          aiModelsDatalistEl.appendChild(opt);
+        }
+      }
+      if (models.length > 0 && aiModelEl && !aiModelEl.value.trim()) {
+        aiModelEl.value = models[0];
+        saveAiSettings();
+      }
+      setAiStatus(
+        `${models.length} model${models.length === 1 ? "" : "s"}`,
+        "success",
+        models.length > 0
+          ? `Loaded ${models.length} model(s): ${models.slice(0, 6).join(", ")}${models.length > 6 ? "..." : ""}`
+          : "Connected, but server returned 0 models.",
+      );
+    } catch (err) {
+      setAiStatus("Error", "error", err?.message || String(err), true);
+    } finally {
+      aiFetchModelsBtn.disabled = false;
+      aiFetchModelsBtn.innerText = origText;
+    }
+  });
+}
+
+if (aiStopBtn) {
+  aiStopBtn.addEventListener("click", () => {
+    if (aiAbortController) {
+      aiAbortController.abort();
+    }
+  });
+}
+
+function resizeCanvasToPngDataUrl(sourceCanvas, maxDim = 1024) {
+  const srcW = sourceCanvas.width || 1;
+  const srcH = sourceCanvas.height || 1;
+  const scale = Math.min(1, maxDim / Math.max(srcW, srcH));
+  const targetW = Math.max(1, Math.round(srcW * scale));
+  const targetH = Math.max(1, Math.round(srcH * scale));
+  if (scale === 1) {
+    return sourceCanvas.toDataURL("image/png");
+  }
+  const out = document.createElement("canvas");
+  out.width = targetW;
+  out.height = targetH;
+  const ctx = out.getContext("2d");
+  ctx.drawImage(sourceCanvas, 0, 0, targetW, targetH);
+  return out.toDataURL("image/png");
+}
+
+function resizeImageDataUrl(dataUrl, maxDim = 1024) {
+  return new Promise((resolve) => {
+    if (!dataUrl || typeof Image === "undefined") {
+      resolve(dataUrl);
+      return;
+    }
+    const img = new Image();
+    img.onload = () => {
+      const w = img.naturalWidth || img.width || 1;
+      const h = img.naturalHeight || img.height || 1;
+      const scale = Math.min(1, maxDim / Math.max(w, h));
+      const targetW = Math.max(1, Math.round(w * scale));
+      const targetH = Math.max(1, Math.round(h * scale));
+      const out = document.createElement("canvas");
+      out.width = targetW;
+      out.height = targetH;
+      const ctx = out.getContext("2d");
+      ctx.drawImage(img, 0, 0, targetW, targetH);
+      resolve(out.toDataURL("image/png"));
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
+
+function captureGodotScreenshotDataUrl(timeoutMs = 2500) {
+  if (!isGodotPlaying || !godotIframe || !godotIframe.contentWindow) {
+    return Promise.resolve(null);
+  }
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (val) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      pendingGodotScreenshotResolvers = pendingGodotScreenshotResolvers.filter(
+        (fn) => fn !== finish,
+      );
+      resolve(val);
+    };
+    const timer = setTimeout(() => finish(null), timeoutMs);
+    pendingGodotScreenshotResolvers.push(finish);
+    godotIframe.contentWindow.postMessage({ type: "CAPTURE_SCREENSHOT" }, "*");
+  });
+}
+
+async function captureActiveViewportDataUrl() {
+  if (isGodotPlaying) {
+    const rawGodotUrl = await captureGodotScreenshotDataUrl();
+    if (!rawGodotUrl) return null;
+    return resizeImageDataUrl(rawGodotUrl, 1024);
+  }
+  if (!currentMesh || !renderer || !renderer.domElement) {
+    return null;
+  }
+  const isPT = Boolean(pathTracingCb && pathTracingCb.checked);
+  if (!isPT && composer) {
+    syncMainEnvironmentVisibility(false);
+    composer.render();
+  }
+  return resizeCanvasToPngDataUrl(renderer.domElement, 1024);
+}
+
+function renderAttachedScreenshots() {
+  if (!aiScreenshotsStripEl) return;
+  aiScreenshotsStripEl.replaceChildren();
+  if (aiAttachedScreenshots.length === 0) {
+    aiScreenshotsStripEl.style.display = "none";
+    return;
+  }
+
+  aiScreenshotsStripEl.style.display = "flex";
+  for (const item of aiAttachedScreenshots) {
+    const card = document.createElement("div");
+    card.className = "ai-screenshot-card";
+
+    const img = document.createElement("img");
+    img.src = item.dataUrl;
+    img.alt = item.label;
+    img.title = item.label;
+
+    const label = document.createElement("span");
+    label.className = "ai-screenshot-label";
+    label.textContent = item.label;
+    label.title = item.label;
+
+    const removeBtn = document.createElement("button");
+    removeBtn.type = "button";
+    removeBtn.className = "ai-screenshot-remove";
+    removeBtn.textContent = "✕";
+    removeBtn.title = "Remove screenshot";
+    removeBtn.addEventListener("click", () => {
+      aiAttachedScreenshots = aiAttachedScreenshots.filter(
+        (s) => s.id !== item.id,
+      );
+      renderAttachedScreenshots();
+    });
+
+    card.append(img, label, removeBtn);
+    aiScreenshotsStripEl.appendChild(card);
+  }
+}
+
+function addAttachedScreenshot(dataUrl, label = "Viewport") {
+  if (!dataUrl) return;
+  aiAttachedScreenshots.push({
+    id: `shot_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    dataUrl,
+    label,
+  });
+  renderAttachedScreenshots();
+}
+
+function readImageBlobAsDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () =>
+      reject(reader.error || new Error("Failed reading image"));
+    reader.readAsDataURL(blob);
+  });
+}
+
+if (aiSnapScreenshotBtn) {
+  aiSnapScreenshotBtn.addEventListener("click", async () => {
+    const origText = aiSnapScreenshotBtn.innerText;
+    aiSnapScreenshotBtn.disabled = true;
+    aiSnapScreenshotBtn.innerText = "⏳";
+    try {
+      const dataUrl = await captureActiveViewportDataUrl();
+      if (!dataUrl) {
+        setAiStatus(
+          "No Viewport",
+          "error",
+          "Nothing is rendered in the 3D/Godot viewport to capture.",
+          true,
+        );
+        return;
+      }
+      const label = isGodotPlaying ? "Godot" : "Viewport";
+      addAttachedScreenshot(dataUrl, label);
+      setAiStatus(
+        `${aiAttachedScreenshots.length} image${aiAttachedScreenshots.length === 1 ? "" : "s"}`,
+        "success",
+        `Attached ${label} screenshot (${aiAttachedScreenshots.length} total).`,
+      );
+    } finally {
+      aiSnapScreenshotBtn.disabled = false;
+      aiSnapScreenshotBtn.innerText = origText;
+    }
+  });
+}
+
+if (aiAddImageBtn && aiImageFileInput) {
+  aiAddImageBtn.addEventListener("click", () => {
+    aiImageFileInput.value = "";
+    aiImageFileInput.click();
+  });
+
+  aiImageFileInput.addEventListener("change", async (e) => {
+    const files = Array.from(e.target.files || []);
+    for (const file of files) {
+      if (!file.type.startsWith("image/")) continue;
+      try {
+        const rawUrl = await readImageBlobAsDataUrl(file);
+        const scaled = await resizeImageDataUrl(rawUrl, 1024);
+        addAttachedScreenshot(scaled, file.name || "Image");
+      } catch (err) {
+        setAiStatus("Error", "error", err?.message || String(err), true);
+      }
+    }
+  });
+}
+
+if (promptDescEl) {
+  promptDescEl.addEventListener("paste", async (e) => {
+    const items = Array.from(e.clipboardData?.items || []);
+    const imageItems = items.filter((item) => item.type.startsWith("image/"));
+    if (imageItems.length === 0) return;
+
+    for (const item of imageItems) {
+      const file = item.getAsFile();
+      if (!file) continue;
+      try {
+        const rawUrl = await readImageBlobAsDataUrl(file);
+        const scaled = await resizeImageDataUrl(rawUrl, 1024);
+        addAttachedScreenshot(scaled, "Pasted");
+      } catch {}
+    }
+  });
+}
+
+async function runEditorAiRequest(mode) {
+  if (aiGenerating) return;
+
+  const baseUrl = aiBaseUrlEl ? aiBaseUrlEl.value.trim() : "";
+  const apiKey = aiApiKeyEl ? aiApiKeyEl.value : "";
+  const model = aiModelEl ? aiModelEl.value.trim() : "";
+  const stream = aiStreamCb ? aiStreamCb.checked : true;
+  const desc = promptDescEl ? promptDescEl.value.trim() : "";
+  const projectContent = getEditorContent();
+
+  if (!baseUrl) {
+    setAiSettingsVisible(true);
+    setAiStatus("Error", "error", "Server Base URL is required.", true);
+    if (aiBaseUrlEl) aiBaseUrlEl.focus();
+    return;
+  }
+
+  if (mode === "generate" && !desc) {
+    setAiStatus(
+      "Missing Prompt",
+      "error",
+      "Enter a description above before generating.",
+      true,
+    );
+    if (promptDescEl) promptDescEl.focus();
+    return;
+  }
+
+  if (mode === "refine") {
+    if (!projectContent.trim()) {
+      setAiStatus(
+        "Empty Editor",
+        "error",
+        "Nothing in the editor to refine.",
+        true,
+      );
+      return;
+    }
+    if (!desc) {
+      setAiStatus(
+        "Missing Request",
+        "error",
+        "Enter a refinement request describing what to change.",
+        true,
+      );
+      if (promptDescEl) promptDescEl.focus();
+      return;
+    }
+  }
+
+  saveAiSettings();
+
+  let messages;
+  let isRawScad = false;
+  if (mode === "generate") {
+    const useRef = Boolean(aiIncludeRefCb && aiIncludeRefCb.checked);
+    const referenceFiles = useRef ? getAiReferenceFilesFromEditor() : [];
+    const built = buildPromptMessagesFromUI(promptUiContainer, desc, {
+      referenceFiles,
+    });
+    messages = built.messages;
+    isRawScad = built.isRawScad;
+  } else {
+    const refinementPrompt = buildRefinementPromptFromUI(
+      promptUiContainer,
+      projectContent,
+      { refinementRequest: desc },
+    );
+    messages = [{ role: "user", content: refinementPrompt }];
+  }
+
+  const imagesToSend = aiAttachedScreenshots.map((s) => s.dataUrl);
+  const hadManualScreenshots = imagesToSend.length > 0;
+  const shouldAutoCapture =
+    Boolean(aiAutoScreenshotCb && aiAutoScreenshotCb.checked) &&
+    imagesToSend.length === 0 &&
+    (mode === "refine" || Boolean(aiIncludeRefCb && aiIncludeRefCb.checked));
+
+  aiAbortController = new AbortController();
+  setAiGeneratingState(true);
+  updateAiStreamPreview("", "");
+
+  if (shouldAutoCapture) {
+    setAiStatus("Capturing...", "running", "Capturing viewport screenshot...");
+    const autoShot = await captureActiveViewportDataUrl();
+    if (autoShot) {
+      imagesToSend.push(autoShot);
+    }
+  }
+
+  const imageNote =
+    imagesToSend.length > 0
+      ? ` with ${imagesToSend.length} image${imagesToSend.length === 1 ? "" : "s"}`
+      : "";
+
+  setAiStatus(
+    mode === "refine" ? "Refining..." : "Generating...",
+    "running",
+    `Sending request${imageNote} to ${model || "server"}...`,
+  );
+
+  let latestReasoning = "";
+  let latestContent = "";
+
+  try {
+    const result = await generateWithOpenAi({
+      baseUrl,
+      apiKey,
+      model,
+      messages,
+      images: imagesToSend,
+      stream,
+      signal: aiAbortController.signal,
+      onFallbackTextOnly: () => {
+        setAiStatus(
+          "Retrying...",
+          "running",
+          "Server rejected image input; retrying in text-only mode...",
+        );
+      },
+      onReasoning: (_chunk, fullReasoning) => {
+        latestReasoning = fullReasoning;
+        setAiStatus(
+          "Thinking...",
+          "running",
+          `Reasoning (${fullReasoning.length} chars)...`,
+        );
+        updateAiStreamPreview(latestReasoning, latestContent);
+      },
+      onDelta: (_chunk, fullContent) => {
+        latestContent = fullContent;
+        setAiStatus(
+          "Streaming...",
+          "running",
+          `Receiving response (${fullContent.length} chars)...`,
+        );
+        updateAiStreamPreview(latestReasoning, latestContent);
+      },
+    });
+
+    updateAiStreamPreview(result.reasoning, result.content);
+
+    if (hadManualScreenshots) {
+      aiAttachedScreenshots = [];
+      renderAttachedScreenshots();
+    }
+
+    if (!result.content || !result.content.trim()) {
+      setAiStatus("Empty", "error", "AI returned an empty response.", true);
+      return;
+    }
+
+    const fallbackSuffix = result.fellBackToTextOnly
+      ? " (text-only fallback)"
+      : "";
+
+    if (mode === "generate") {
+      const nextContent = unwrapMarkdownCodeResponse(result.content, {
+        isRawScad,
+      });
+      if (!nextContent.trim()) {
+        setAiStatus(
+          "Empty",
+          "error",
+          "Could not extract code from AI response.",
+          true,
+        );
+        return;
+      }
+
+      if (isGodotPlaying) stopGodotPlayer({ skipCompile: true });
+      await applyMdEditWithHistory({
+        nextContent,
+        snapshotLabel: "Before AI generate",
+        preserveName: false,
+        fullReplace: true,
+        toastSummary: `✨ Generated${result.model ? ` (${result.model})` : ""}`,
+      });
+      if (tabEditorBtn) tabEditorBtn.click();
+      setAiStatus(
+        "Done",
+        "success",
+        `Applied generated ${isRawScad ? "OpenSCAD model" : "project"} (${nextContent.split("\n").length} lines)${fallbackSuffix}.`,
+      );
+      return;
+    }
+
+    // Refinement mode
+    const ctx = getMdFilesContext(projectContent);
+    const currentIsRawScad = !ctx.isMd || ctx.allFiles.length === 0;
+
+    if (currentIsRawScad) {
+      const baseScadName = stripModelExtension(getDownloadName()) || "main";
+      const targetScadName = `${baseScadName}.scad`;
+      const analysis = analyzeScadPatch(projectContent, result.content, {
+        targetPath: targetScadName,
+      });
+      const item = analysis.items[0];
+
+      if (!item || item.action === "error") {
+        if (tabEditorBtn) tabEditorBtn.click();
+        openPatchModal({
+          initialPatchText: result.content,
+          clipboardNotice:
+            "AI refinement could not be applied automatically. Review or edit the patch below.",
+        });
+        setAiStatus(
+          "Review Patch",
+          "error",
+          item?.error || "Patch requires manual review.",
+          true,
+        );
+        return;
+      }
+
+      if (item.action === "unchanged") {
+        setAiStatus("No Changes", "success", "AI output matches current SCAD.");
+        return;
+      }
+
+      await applyMdEditWithHistory({
+        nextContent: item.newContent,
+        appliedItems: [item],
+        snapshotLabel: "Before AI refine",
+        preserveName: true,
+        toastSummary: `🩹 Refined ${item.targetPath}${result.model ? ` (${result.model})` : ""}`,
+      });
+      if (tabEditorBtn) tabEditorBtn.click();
+      setAiStatus(
+        "Refined",
+        "success",
+        `Updated ${item.targetPath}${fallbackSuffix}.`,
+      );
+      return;
+    }
+
+    // Multi-file Markdown refinement
+    const analysis = analyzeMarkdownPatch(projectContent, result.content, {
+      existingFilesMap: ctx.filesMap,
+    });
+    const hasErrors = analysis.items.some((i) => i.action === "error");
+
+    if (analysis.items.length === 0 || hasErrors) {
+      if (tabEditorBtn) tabEditorBtn.click();
+      openPatchModal({
+        initialPatchText: result.content,
+        clipboardNotice: hasErrors
+          ? "Some AI patch hunks failed to match cleanly. Review or edit below."
+          : "No ### filepath blocks detected in AI response. Choose a mode or edit below.",
+      });
+      setAiStatus(
+        "Review Patch",
+        "error",
+        hasErrors
+          ? "Patch had unmatched hunks — opened Patcher."
+          : "No ### filepath blocks detected — opened Patcher.",
+        true,
+      );
+      return;
+    }
+
+    if (analysis.isLikelyFullProjectReplacement) {
+      const unwrapped = unwrapMarkdownCodeResponse(result.content, {
+        isRawScad: false,
+      });
+      await applyMdEditWithHistory({
+        nextContent: unwrapped,
+        snapshotLabel: "Before AI refine",
+        preserveName: true,
+        fullReplace: true,
+        toastSummary: `🩹 Replaced project${result.model ? ` (${result.model})` : ""}`,
+      });
+      if (tabEditorBtn) tabEditorBtn.click();
+      setAiStatus(
+        "Refined",
+        "success",
+        `Replaced project with AI output${fallbackSuffix}.`,
+      );
+      return;
+    }
+
+    const { updatedMd, appliedItems } = applyMarkdownPatchPlan(
+      projectContent,
+      analysis.items,
+    );
+
+    if (appliedItems.length === 0) {
+      setAiStatus("No Changes", "success", "AI patch resulted in no changes.");
+      return;
+    }
+
+    await applyMdEditWithHistory({
+      nextContent: updatedMd,
+      appliedItems,
+      snapshotLabel: "Before AI refine",
+      preserveName: true,
+    });
+    if (tabEditorBtn) tabEditorBtn.click();
+    setAiStatus(
+      "Refined",
+      "success",
+      `Applied AI patch to ${appliedItems.length} file(s)${fallbackSuffix}.`,
+    );
+  } catch (err) {
+    if (err?.name === "AbortError") {
+      setAiStatus("Stopped", "", "Generation stopped by user.");
+    } else {
+      setAiStatus("Error", "error", err?.message || String(err), true);
+    }
+  } finally {
+    aiAbortController = null;
+    setAiGeneratingState(false);
+  }
+}
+
+if (aiGenerateBtn) {
+  aiGenerateBtn.addEventListener("click", () => runEditorAiRequest("generate"));
+}
+
+if (aiRefineBtn) {
+  aiRefineBtn.addEventListener("click", () => runEditorAiRequest("refine"));
 }
 
 // --- SCAD Compilation ---
@@ -2211,10 +3006,20 @@ function suspendScadViewer() {
   if (renderer.renderLists) renderer.renderLists.dispose();
 }
 
+function flushPendingGodotScreenshots(dataUrl = null) {
+  if (pendingGodotScreenshotResolvers.length === 0) return;
+  const resolvers = pendingGodotScreenshotResolvers;
+  pendingGodotScreenshotResolvers = [];
+  for (const resolve of resolvers) {
+    resolve(dataUrl);
+  }
+}
+
 function stopGodotPlayer(options = {}) {
   const { skipCompile = false } = options;
   godotRunToken++;
   isGodotPlaying = false;
+  flushPendingGodotScreenshots(null);
   if (godotIframe) {
     godotIframe.remove();
     godotIframe = null;
@@ -2329,12 +3134,16 @@ async function launchGodotProject(project) {
       } else if (data.type === "GODOT_EXIT") {
         appendGodotLog(`[Godot] Process exited with code ${data.code}`);
       } else if (data.type === "GODOT_SCREENSHOT" && data.dataUrl) {
-        fetch(data.dataUrl)
-          .then((r) => r.blob())
-          .then((blob) => {
-            let dlName = getDownloadName().replace(/\.(md|scad)$/i, "");
-            downloadBlob(blob, `${dlName}.png`);
-          });
+        if (pendingGodotScreenshotResolvers.length > 0) {
+          flushPendingGodotScreenshots(data.dataUrl);
+        } else {
+          fetch(data.dataUrl)
+            .then((r) => r.blob())
+            .then((blob) => {
+              let dlName = getDownloadName().replace(/\.(md|scad)$/i, "");
+              downloadBlob(blob, `${dlName}.png`);
+            });
+        }
       }
     };
 

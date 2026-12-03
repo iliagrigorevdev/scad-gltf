@@ -2,6 +2,7 @@ import {
   getEditorPromptProfiles,
   getPromptProfile,
   buildProfilePrompt,
+  buildProfileMessages,
   buildRefinementPrompt,
 } from "scad-gltf/prompt";
 
@@ -375,6 +376,29 @@ export function buildPromptFromUI(
     templateFiles: resolvedTemplates,
     referenceFiles,
   });
+}
+
+export function buildPromptMessagesFromUI(
+  containerElement,
+  description,
+  { referenceFiles = [], templateFiles = null } = {},
+) {
+  const profileId = getSelectedPromptProfile(containerElement);
+  const promptOptions = getPromptOptions(containerElement);
+  const resolvedTemplates =
+    templateFiles ?? getTemplateFilesForProfile(profileId);
+  const profile = getPromptProfile(profileId);
+
+  return {
+    profileId,
+    isRawScad: Boolean(profile.isRawScad),
+    messages: buildProfileMessages(profileId, {
+      task: description,
+      promptOptions,
+      templateFiles: resolvedTemplates,
+      referenceFiles,
+    }),
+  };
 }
 
 export function buildRefinementPromptFromUI(

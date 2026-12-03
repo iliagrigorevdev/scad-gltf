@@ -9,6 +9,7 @@ import { extractFilesFromMarkdown } from "../src/utils.js";
 import { getProjectPrompts } from "../src/project-prompts.js";
 import {
   generatePrompt,
+  buildProfileMessages,
   buildRefinementPrompt,
   getRefinementPatchRules,
   getScadRefinementPatchRules,
@@ -441,4 +442,18 @@ test("Project Prompts - SCAD Refinement Prompt Builder", () => {
   const scadRules = getScadRefinementPatchRules();
   assert.ok(scadRules.includes("OpenSCAD (.scad) model"));
   assert.ok(scadRules.includes("<<<<<<< SEARCH"));
+});
+
+test("Project Prompts - buildProfileMessages builds role-separated OpenAI messages", () => {
+  const scadMsgs = buildProfileMessages("scad", { task: "A brass lamp" });
+  assert.strictEqual(scadMsgs.length, 1);
+  assert.strictEqual(scadMsgs[0].role, "user");
+  assert.ok(scadMsgs[0].content.includes("A brass lamp"));
+
+  const ueMsgs = buildProfileMessages("ue", { task: "A drone simulator" });
+  assert.strictEqual(ueMsgs.length, 2);
+  assert.strictEqual(ueMsgs[0].role, "system");
+  assert.ok(ueMsgs[0].content.includes("Unreal Engine 5"));
+  assert.strictEqual(ueMsgs[1].role, "user");
+  assert.ok(ueMsgs[1].content.includes("A drone simulator"));
 });
