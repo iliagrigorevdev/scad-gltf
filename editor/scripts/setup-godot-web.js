@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { ensureWebLibraries } from "../../src/godot-utils.js";
+import { ensureWebLibraries } from "scad-gltf-core/godot-utils";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
