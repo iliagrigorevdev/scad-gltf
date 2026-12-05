@@ -3,7 +3,7 @@ import path from "node:path";
 import os from "node:os";
 import cp from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { spawnWithTimeout } from "scad-gltf-core/process-utils";
+import { spawnWithTimeout } from "./process-utils.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

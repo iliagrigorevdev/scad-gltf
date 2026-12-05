@@ -5,7 +5,7 @@ import os from "node:os";
 import readline from "node:readline";
 import { spawn } from "node:child_process";
 import zlib from "node:zlib";
-import { getGodotBin } from "./godot-utils.js";
+import { getGodotBin } from "scad-gltf-core/godot-utils";
 import {
   extractFilesFromMarkdown,
   extractModelNameFromScad,

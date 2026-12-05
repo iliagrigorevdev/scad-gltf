@@ -13,7 +13,7 @@ import puppeteer from "puppeteer";
 import { convertScadToGltf } from "scad-gltf-core/convert";
 import { generatePrompt } from "scad-gltf-core/prompt";
 import { getProjectPrompts } from "../src/project-prompts.js";
-import { runGodotAsync } from "../src/godot-utils.js";
+import { runGodotAsync } from "scad-gltf-core/godot-utils";
 import {
   generateScadPreviewUrl,
   extractMarkdownProjectToTemp,
@@ -23,7 +23,7 @@ import {
   installWasmFetchPolyfill,
   spawnWithTimeout,
 } from "scad-gltf-core/process-utils";
-import { buildUeProjectAsync } from "../src/ue-utils.js";
+import { buildUeProjectAsync } from "scad-gltf-core/ue-utils";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import child_process from "node:child_process";
 import { EventEmitter } from "node:events";
-import { getGodotBin, runGodotAsync } from "../src/godot-utils.js";
+import { getGodotBin, runGodotAsync } from "scad-gltf-core/godot-utils";
 
 test("getGodotBin - Returns 'godot' if globally installed", (t) => {
   // Mock execSync to simulate a successful `godot --version` call

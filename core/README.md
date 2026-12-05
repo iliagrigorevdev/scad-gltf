@@ -8,6 +8,7 @@ Includes:
 - JS/TS compiler API (`scad-gltf-core/convert`)
 - AI prompt builders (`scad-gltf-core/prompt`)
 - Markdown & `SEARCH/REPLACE` patch utilities (`scad-gltf-core/utils`)
+- Godot & Unreal Engine runner utilities (`scad-gltf-core/godot-utils`, `scad-gltf-core/ue-utils`)
 - Standalone conversion CLI (`scad-convert`)
 
 ## Installation

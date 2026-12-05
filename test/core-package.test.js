@@ -33,6 +33,8 @@ test("scad-gltf-core - package has zero dependencies and no wrapper files in roo
     "src/md-patch.js",
     "src/prompt.js",
     "src/prompt-profiles.js",
+    "src/godot-utils.js",
+    "src/ue-utils.js",
     "bin/convert.js",
   ]) {
     assert.strictEqual(
@@ -56,4 +58,12 @@ test("scad-gltf-core - exports resolve directly and compile SCAD", async () => {
     wasmUrl,
   });
   assert.ok(glb instanceof Uint8Array && glb.length > 100);
+
+  const godotUtils = await import("scad-gltf-core/godot-utils");
+  assert.strictEqual(typeof godotUtils.getGodotBin, "function");
+  assert.strictEqual(typeof godotUtils.runGodotAsync, "function");
+
+  const ueUtils = await import("scad-gltf-core/ue-utils");
+  assert.strictEqual(typeof ueUtils.getUePaths, "function");
+  assert.strictEqual(typeof ueUtils.buildUeProjectAsync, "function");
 });

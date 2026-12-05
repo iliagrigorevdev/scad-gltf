@@ -4,10 +4,10 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { execSync, spawn } from "node:child_process";
-import { getGodotBin } from "../src/godot-utils.js";
+import { getGodotBin } from "scad-gltf-core/godot-utils";
 import { writeExtractedFiles, detectProjectInDir } from "../src/cli-utils.js";
 import { extractFilesFromMarkdown } from "scad-gltf-core/utils";
-import { getUePaths } from "../src/ue-utils.js";
+import { getUePaths } from "scad-gltf-core/ue-utils";
 
 function main() {
   const packedScriptPath = process.argv[2];

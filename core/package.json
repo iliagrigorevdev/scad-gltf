@@ -47,6 +47,10 @@
     "./md-patch.js": "./src/md-patch.js",
     "./process-utils": "./src/process-utils.js",
     "./process-utils.js": "./src/process-utils.js",
+    "./godot-utils": "./src/godot-utils.js",
+    "./godot-utils.js": "./src/godot-utils.js",
+    "./ue-utils": "./src/ue-utils.js",
+    "./ue-utils.js": "./src/ue-utils.js",
     "./convert-cli": "./bin/convert.js",
     "./openscad.wasm": "./ext/openscad.wasm"
   }

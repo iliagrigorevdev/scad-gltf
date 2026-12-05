@@ -38,10 +38,6 @@
   "bin": {
     "scad-gltf": "./bin/scad-gltf.js"
   },
-  "exports": {
-    "./godot-utils": "./src/godot-utils.js",
-    "./godot-utils.js": "./src/godot-utils.js"
-  },
   "scripts": {
     "test": "node --test 'test/**/*.test.js'",
     "format": "prettier --write .",

@@ -298,13 +298,14 @@ const patchPrompt = buildRefinementPrompt({
 });
 ```
 
-### Markdown, Patching & Godot Utilities
+### Markdown, Patching, Godot & Unreal Utilities
 
-- **`scad-gltf/utils`** (browser & Node.js):
+- **`scad-gltf-core/utils`** (browser & Node.js):
   - Bundles: `extractFilesFromMarkdown`, `packFilesToMarkdown`, `extractRootFolderFromMarkdownFiles`
   - SCAD metadata: `extractModelNameFromScad`, `extractScadDependencies`
   - Patching: `analyzeMarkdownPatch`, `analyzeScadPatch`, `applyMarkdownPatchPlan`, `parseSearchReplaceBlocks`, `applySearchReplaceHunks`, `replaceFileInMarkdown`, `removeFileFromMarkdown`
-- **`scad-gltf/godot-utils`** (Node.js): `getGodotBin`, `ensureExportTemplates`, `ensureWebLibraries`, `runGodotAsync`
+- **`scad-gltf-core/godot-utils`** (Node.js): `getGodotBin`, `ensureExportTemplates`, `ensureWebLibraries`, `runGodotAsync`
+- **`scad-gltf-core/ue-utils`** (Node.js): `getUePaths`, `buildUeProjectAsync`, `runUeAsync`
 
 ---
 

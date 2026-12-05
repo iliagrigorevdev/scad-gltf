@@ -8,8 +8,8 @@ import os from "os";
 import { execSync, spawn } from "child_process";
 import { convertScadToGltf } from "scad-gltf-core/convert";
 import { installWasmFetchPolyfill } from "scad-gltf-core/process-utils";
-import { getUePaths } from "../src/ue-utils.js";
-import { getGodotBin } from "../src/godot-utils.js";
+import { getUePaths } from "scad-gltf-core/ue-utils";
+import { getGodotBin } from "scad-gltf-core/godot-utils";
 import {
   extractFilesFromMarkdown,
   extractScadDependencies,
