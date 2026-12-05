@@ -15,7 +15,7 @@ Unlike standard OpenSCAD, this engine supports **PBR materials**, **hierarchical
 | :-------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------ | :--------------------------- |
 | **[Scadify Web Editor](#1-scadify-web-editor)**           | Live modeling, AI prompts, GPU path tracing, running/exporting Godot 4 `.md` games, and sharing 3D links      | None (runs in browser)       |
 | **[`scad-gltf` CLI](#2-scad-gltf-cli)**                   | Batch conversion, local workspace syncing (`serve`), AI generation loops (`gen`), and MCP agent tools (`mcp`) | `npm install -g scad-gltf`   |
-| **`scad-gltf-core` (Lightweight)**                        | Minimal install without Web Editor, Puppeteer, Express, or MCP (`scad-convert` CLI + JS API)                  | `npm install scad-gltf-core` |
+| **[`scad-gltf-core` (Lightweight)](./core/README.md)**    | Minimal install without Web Editor, Puppeteer, Express, or MCP (`scad-convert` CLI + JS API)                  | `npm install scad-gltf-core` |
 | **[JavaScript / Node.js API](#3-javascript--nodejs-api)** | Embedding SCAD compilation, prompt builders, or Markdown project tools in apps and scripts                    | `npm install scad-gltf-core` |
 
 ## Highlights
