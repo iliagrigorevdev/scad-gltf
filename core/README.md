@@ -52,3 +52,13 @@ import { convertScadToGltf } from "scad-gltf-core/convert";
 
 const glb = await convertScadToGltf("cylinder(h=20, r=5);", { wasmUrl });
 ```
+
+## Credits
+
+- **Core Engine:** Built on a custom fork of [OpenSCAD](https://openscad.org/) (source in [`openscad/`](https://github.com/iliagrigorevdev/scad-gltf/tree/main/openscad)).
+- **glTF Export:** Uses [tinygltf](https://github.com/syoyo/tinygltf).
+- **UV Unwrapping:** Texture baking uses [xatlas](https://github.com/jpcy/xatlas).
+
+## License
+
+Licensed under the **GNU General Public License v2.0 or later** (`GPL-2.0-or-later`), inheriting from [OpenSCAD](https://openscad.org/). See [`LICENSE`](https://github.com/iliagrigorevdev/scad-gltf/blob/main/LICENSE) for the full license text.

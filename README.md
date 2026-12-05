@@ -426,12 +426,15 @@ git subtree pull --prefix=openscad openscad master --squash
 - Scadify's Godot Web runtime (`editor/public/godot/`) is fetched automatically on `predev` / `prebuild`, or manually via `cd editor && npm run setup:godot`.
 - `scad-gltf play` and `test_godot_project` auto-download Godot into `.godot-bin/` if `godot` is missing from `PATH`. On headless Linux, install `xvfb` (`sudo apt-get install xvfb`).
 
-### Credits & License
+### Credits
 
 - **Core Engine:** Built on a custom fork of [OpenSCAD](https://openscad.org/) (source in `openscad/`).
 - **glTF Export:** Uses [tinygltf](https://github.com/syoyo/tinygltf).
-- **Godot Web Runtime:** In-browser `.md` project playback uses the [Godot Engine](https://godotengine.org/).
 - **UV Unwrapping:** Texture baking uses [xatlas](https://github.com/jpcy/xatlas).
+- **Godot Web Runtime:** In-browser `.md` project playback uses the [Godot Engine](https://godotengine.org/).
 - **Path Tracing:** Scadify uses [three-gpu-pathtracer](https://github.com/gkjohnson/three-gpu-pathtracer).
 - **Environment Map (HDR):** [Aristea Wreck Puresky](https://polyhaven.com/a/aristea_wreck_puresky) by **Jarod Guest** via [Poly Haven](https://polyhaven.com/) ([CC0](https://polyhaven.com/license)).
-- **License:** See `LICENSE` (GPL-2.0 or later, inheriting from standard OpenSCAD).
+
+## License
+
+Licensed under the **GNU General Public License v2.0 or later** (`GPL-2.0-or-later`), inheriting from [OpenSCAD](https://openscad.org/). See [`LICENSE`](./LICENSE) for the full license text.
