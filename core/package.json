@@ -30,8 +30,8 @@
     "README.md"
   ],
   "bin": {
-    "scad-convert": "./bin/convert.js",
-    "scad-gltf-core": "./bin/convert.js"
+    "scad-convert": "bin/convert.js",
+    "scad-gltf-core": "bin/convert.js"
   },
   "exports": {
     ".": "./ext/openscad.js",

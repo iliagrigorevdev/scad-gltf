@@ -36,7 +36,7 @@
     "editor/dist"
   ],
   "bin": {
-    "scad-gltf": "./bin/scad-gltf.js"
+    "scad-gltf": "bin/scad-gltf.js"
   },
   "scripts": {
     "test": "node --test 'test/**/*.test.js'",
