@@ -52,7 +52,7 @@ async function run() {
 
   if (!inputPath || !outputPath) {
     console.error(
-      "Usage: scad-gltf convert <input.scad | input_dir> <output_file | output_dir> [options_json] [--cache]",
+      "Usage: scad-convert <input.scad | input_dir> <output_file | output_dir> [options_json] [--cache]",
     );
     console.error(
       "Supported formats: .glb, .gltf, .3mf, .stl, .obj, .off, .wrl, .csg, .svg",

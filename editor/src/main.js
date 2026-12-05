@@ -1,5 +1,5 @@
-import wasmUrl from "scad-gltf/openscad.wasm?url";
-import { convertScadToGltf, convertScadTo3MF } from "scad-gltf/convert";
+import wasmUrl from "scad-gltf-core/openscad.wasm?url";
+import { convertScadToGltf, convertScadTo3MF } from "scad-gltf-core/convert";
 import * as THREE from "three";
 import { WebGLPathTracer } from "three-gpu-pathtracer";
 import {
@@ -18,7 +18,7 @@ import {
   extractFilesFromMarkdown,
   extractModelNameFromScad,
   getMarkdownLangFromPath,
-} from "scad-gltf/utils";
+} from "scad-gltf-core/utils";
 import {
   extractRootFolderFromMarkdownFiles,
   isMarkdownContent,

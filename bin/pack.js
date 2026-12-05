@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { collectFilesFromDirectory } from "../src/cli-utils.js";
-import { packFilesToMarkdown } from "../src/utils.js";
+import { packFilesToMarkdown } from "scad-gltf-core/utils";
 
 const args = process.argv.slice(2);
 

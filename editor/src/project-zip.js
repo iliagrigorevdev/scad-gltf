@@ -1,9 +1,9 @@
-import { convertScadToGltf } from "scad-gltf/convert";
+import { convertScadToGltf } from "scad-gltf-core/convert";
 import {
   extractFilesFromMarkdown,
   extractScadDependencies,
   isScadFilePath,
-} from "scad-gltf/utils";
+} from "scad-gltf-core/utils";
 import { extractRootFolderFromMarkdownFiles } from "./md-utils.js";
 import { exportGodotProjectZip } from "./godot-project.js";
 import { RUST_TEMPLATE_FILES, UE_PLUGIN_FILES } from "./prompt-ui.js";

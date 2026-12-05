@@ -8,7 +8,7 @@ import {
   packFilesToMarkdown,
   extractFilesFromMarkdown,
   getMarkdownLangFromPath,
-} from "../src/utils.js";
+} from "scad-gltf-core/utils";
 import { collectFilesFromDirectory } from "../src/cli-utils.js";
 
 test("getMarkdownLangFromPath - Maps common extensions", () => {

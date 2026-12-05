@@ -4,7 +4,7 @@ import {
   buildProfilePrompt,
   buildProfileMessages,
   buildRefinementPrompt,
-} from "scad-gltf/prompt";
+} from "scad-gltf-core/prompt";
 
 const rawGodotAddonModules = import.meta.glob(
   "../../godot/addons/scad_importer/*.{gd,cfg}",

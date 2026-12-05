@@ -3,7 +3,7 @@
 const command = process.argv[2];
 
 const commands = {
-  convert: "./convert.js",
+  convert: "scad-gltf-core/convert-cli",
   serve: "./serve.js",
   mcp: "./mcp.js",
   gen: "./gen.js",

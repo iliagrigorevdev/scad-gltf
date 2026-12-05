@@ -1,0 +1,53 @@
+{
+  "name": "scad-gltf-core",
+  "version": "0.11.0",
+  "description": "WASM build of a custom OpenSCAD fork that compiles .scad scripts directly to glTF/GLB with PBR and animation support",
+  "type": "module",
+  "main": "./ext/openscad.js",
+  "author": "Ilia Grigorev",
+  "license": "GPL-2.0-or-later",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/iliagrigorevdev/scad-gltf.git",
+    "directory": "core"
+  },
+  "bugs": {
+    "url": "https://github.com/iliagrigorevdev/scad-gltf/issues"
+  },
+  "homepage": "https://iliagrigorevdev.github.io/scad-gltf/",
+  "keywords": [
+    "openscad",
+    "gltf",
+    "glb",
+    "wasm",
+    "3d",
+    "cad"
+  ],
+  "files": [
+    "bin",
+    "src",
+    "ext",
+    "README.md"
+  ],
+  "bin": {
+    "scad-convert": "./bin/convert.js",
+    "scad-gltf-core": "./bin/convert.js"
+  },
+  "exports": {
+    ".": "./ext/openscad.js",
+    "./convert": "./src/convert.js",
+    "./convert.js": "./src/convert.js",
+    "./prompt": "./src/prompt.js",
+    "./prompt.js": "./src/prompt.js",
+    "./prompt-profiles": "./src/prompt-profiles.js",
+    "./prompt-profiles.js": "./src/prompt-profiles.js",
+    "./utils": "./src/utils.js",
+    "./utils.js": "./src/utils.js",
+    "./md-patch": "./src/md-patch.js",
+    "./md-patch.js": "./src/md-patch.js",
+    "./process-utils": "./src/process-utils.js",
+    "./process-utils.js": "./src/process-utils.js",
+    "./convert-cli": "./bin/convert.js",
+    "./openscad.wasm": "./ext/openscad.wasm"
+  }
+}

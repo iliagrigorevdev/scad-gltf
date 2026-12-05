@@ -2,24 +2,26 @@
 import express from "express";
 import fs from "fs";
 import path from "path";
+import { createRequire } from "module";
 import { fileURLToPath, pathToFileURL } from "url";
 import os from "os";
 import { execSync, spawn } from "child_process";
-import { convertScadToGltf } from "../src/convert.js";
-import { installWasmFetchPolyfill } from "../src/process-utils.js";
+import { convertScadToGltf } from "scad-gltf-core/convert";
+import { installWasmFetchPolyfill } from "scad-gltf-core/process-utils";
 import { getUePaths } from "../src/ue-utils.js";
 import { getGodotBin } from "../src/godot-utils.js";
 import {
   extractFilesFromMarkdown,
   extractScadDependencies,
   isScadFilePath,
-} from "../src/utils.js";
+} from "scad-gltf-core/utils";
 import { writeExtractedFiles } from "../src/cli-utils.js";
 
 // Resolve the local paths
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const wasmPath = path.resolve(__dirname, "../ext/openscad.wasm");
+const require = createRequire(import.meta.url);
+const wasmPath = require.resolve("scad-gltf-core/openscad.wasm");
 const editorDir = path.resolve(__dirname, "../editor");
 const editorDistDir = path.join(editorDir, "dist");
 

@@ -9,16 +9,27 @@
 
 namespace
 {
-	bool IsScadGltfAvailable()
+	bool IsCommandAvailable(const TCHAR* Cmd)
 	{
 		int32 ReturnCode = -1;
 		FString StdOut, StdErr;
 #if PLATFORM_WINDOWS
-		FPlatformProcess::ExecProcess(TEXT("where.exe"), TEXT("scad-gltf"), &ReturnCode, &StdOut, &StdErr);
+		FPlatformProcess::ExecProcess(TEXT("where.exe"), Cmd, &ReturnCode, &StdOut, &StdErr);
 #else
-		FPlatformProcess::ExecProcess(TEXT("/bin/sh"), TEXT("-c \"command -v scad-gltf\""), &ReturnCode, &StdOut, &StdErr);
+		FString ShArgs = FString::Printf(TEXT("-c \"command -v %s\""), Cmd);
+		FPlatformProcess::ExecProcess(TEXT("/bin/sh"), *ShArgs, &ReturnCode, &StdOut, &StdErr);
 #endif
 		return ReturnCode == 0;
+	}
+
+	bool IsScadGltfAvailable()
+	{
+		return IsCommandAvailable(TEXT("scad-gltf"));
+	}
+
+	bool IsScadConvertAvailable()
+	{
+		return IsCommandAvailable(TEXT("scad-convert"));
 	}
 
 	FString GetCachedGlbPath(const FString& GlobalSource)
@@ -95,18 +106,25 @@ UObject* UScadImportFactory::FactoryCreateFile(UClass* InClass, UObject* InParen
 	FPaths::NormalizeFilename(GlobalSource);
 	FString CachedGlbPath = GetCachedGlbPath(GlobalSource);
 
-	if (IsScadGltfAvailable())
+	const bool bUseScadGltf = IsScadGltfAvailable();
+	const bool bUseScadConvert = !bUseScadGltf && IsScadConvertAvailable();
+
+	if (bUseScadGltf || bUseScadConvert)
 	{
-		// Using standard `scad-gltf convert` directly from system PATH
-		FString Command = TEXT("scad-gltf");
-		FString Args = FString::Printf(TEXT("convert \"%s\" \"%s\""), *GlobalSource, *TempGlbPath);
+		const TCHAR* ToolName = bUseScadGltf ? TEXT("scad-gltf") : TEXT("scad-convert");
+		FString SubArgs = bUseScadGltf
+			? FString::Printf(TEXT("convert \"%s\" \"%s\""), *GlobalSource, *TempGlbPath)
+			: FString::Printf(TEXT("\"%s\" \"%s\""), *GlobalSource, *TempGlbPath);
+
+		FString Command = ToolName;
+		FString Args = SubArgs;
 
 #if PLATFORM_WINDOWS
 		Command = TEXT("cmd.exe");
-		Args = FString::Printf(TEXT("/c scad-gltf convert \"%s\" \"%s\""), *GlobalSource, *TempGlbPath);
+		Args = FString::Printf(TEXT("/c %s %s"), ToolName, *SubArgs);
 #endif
 
-		UE_LOG(LogTemp, Log, TEXT("Importing %s via scad-gltf..."), *FPaths::GetCleanFilename(Filename));
+		UE_LOG(LogTemp, Log, TEXT("Importing %s via %s..."), *FPaths::GetCleanFilename(Filename), ToolName);
 
 		int32 ReturnCode = -1;
 		FString StdOut, StdErr;
@@ -114,14 +132,14 @@ UObject* UScadImportFactory::FactoryCreateFile(UClass* InClass, UObject* InParen
 
 		if (ReturnCode != 0 || !FPaths::FileExists(TempGlbPath))
 		{
-			UE_LOG(LogTemp, Error, TEXT("scad-gltf conversion failed for %s."), *FPaths::GetCleanFilename(Filename));
-			UE_LOG(LogTemp, Error, TEXT("scad-gltf output:\n%s"), *StdErr);
+			UE_LOG(LogTemp, Error, TEXT("%s conversion failed for %s."), ToolName, *FPaths::GetCleanFilename(Filename));
+			UE_LOG(LogTemp, Error, TEXT("%s output:\n%s"), ToolName, *StdErr);
 			return nullptr;
 		}
 	}
 	else if (FPaths::FileExists(CachedGlbPath))
 	{
-		UE_LOG(LogTemp, Log, TEXT("scad-gltf not found; using cached GLB fallback for %s (%s)."), *FPaths::GetCleanFilename(Filename), *CachedGlbPath);
+		UE_LOG(LogTemp, Log, TEXT("scad-gltf/scad-convert not found; using cached GLB fallback for %s (%s)."), *FPaths::GetCleanFilename(Filename), *CachedGlbPath);
 		if (IFileManager::Get().Copy(*TempGlbPath, *CachedGlbPath) != COPY_OK || !FPaths::FileExists(TempGlbPath))
 		{
 			UE_LOG(LogTemp, Error, TEXT("Failed to copy cached GLB from %s to %s."), *CachedGlbPath, *TempGlbPath);
@@ -130,7 +148,7 @@ UObject* UScadImportFactory::FactoryCreateFile(UClass* InClass, UObject* InParen
 	}
 	else
 	{
-		UE_LOG(LogTemp, Error, TEXT("Failed to import SCAD file %s: scad-gltf is not installed and no cached GLB was found at %s."), *FPaths::GetCleanFilename(Filename), *CachedGlbPath);
+		UE_LOG(LogTemp, Error, TEXT("Failed to import SCAD file %s: neither scad-gltf nor scad-convert (scad-gltf-core) is installed and no cached GLB was found at %s."), *FPaths::GetCleanFilename(Filename), *CachedGlbPath);
 		return nullptr;
 	}
 

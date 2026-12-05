@@ -6,7 +6,7 @@ import os from "node:os";
 import { execSync, spawn } from "node:child_process";
 import { getGodotBin } from "../src/godot-utils.js";
 import { writeExtractedFiles, detectProjectInDir } from "../src/cli-utils.js";
-import { extractFilesFromMarkdown } from "../src/utils.js";
+import { extractFilesFromMarkdown } from "scad-gltf-core/utils";
 import { getUePaths } from "../src/ue-utils.js";
 
 function main() {

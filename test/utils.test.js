@@ -8,7 +8,7 @@ import {
   getSafeFenceForContent,
   isScadFilePath,
   normalizeRepoPath,
-} from "../src/utils.js";
+} from "scad-gltf-core/utils";
 
 test("utils - extractModelNameFromScad - standard format", () => {
   const code = "/* Model Name: Basic Model */\ncube(10);";

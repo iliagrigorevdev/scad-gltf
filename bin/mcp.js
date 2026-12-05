@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import fs from "fs";
 import path from "path";
+import { createRequire } from "module";
 import { fileURLToPath } from "url";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -9,8 +10,8 @@ import {
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import puppeteer from "puppeteer";
-import { convertScadToGltf } from "../src/convert.js";
-import { generatePrompt } from "../src/prompt.js";
+import { convertScadToGltf } from "scad-gltf-core/convert";
+import { generatePrompt } from "scad-gltf-core/prompt";
 import { getProjectPrompts } from "../src/project-prompts.js";
 import { runGodotAsync } from "../src/godot-utils.js";
 import {
@@ -21,12 +22,13 @@ import {
 import {
   installWasmFetchPolyfill,
   spawnWithTimeout,
-} from "../src/process-utils.js";
+} from "scad-gltf-core/process-utils";
 import { buildUeProjectAsync } from "../src/ue-utils.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const wasmPath = path.resolve(__dirname, "../ext/openscad.wasm");
+const require = createRequire(import.meta.url);
+const wasmPath = require.resolve("scad-gltf-core/openscad.wasm");
 
 installWasmFetchPolyfill();
 

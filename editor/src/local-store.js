@@ -1,7 +1,7 @@
 import {
   extractFilesFromMarkdown,
   extractModelNameFromScad,
-} from "scad-gltf/utils";
+} from "scad-gltf-core/utils";
 import {
   extractRootFolderFromMarkdownFiles,
   isMarkdownContent,

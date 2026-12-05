@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert";
 import fs from "node:fs";
 import path from "node:path";
+import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import {
@@ -10,11 +11,11 @@ import {
   convertScadToGltf,
   convertScadTo3MF,
   SUPPORTED_EXTENSIONS,
-} from "../src/convert.js";
+} from "scad-gltf-core/convert";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const wasmPath = path.resolve(__dirname, "../ext/openscad.wasm");
+const wasmPath = path.resolve(__dirname, "../core/ext/openscad.wasm");
 
 // Polyfill fetch for Node.js (identical to bin/convert.js)
 const originalFetch = global.fetch;

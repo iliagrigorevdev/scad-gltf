@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "jszip": "^3.10.2",
-    "scad-gltf": "file:..",
+    "scad-gltf-core": "file:../core",
     "three": "^0.187.0",
     "three-gpu-pathtracer": "^0.0.28"
   },

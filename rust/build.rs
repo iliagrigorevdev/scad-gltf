@@ -1,4 +1,4 @@
-// Version: 0.2
+// Version: 0.3
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -78,47 +78,63 @@ fn has_existing_glbs(dir: &Path) -> bool {
     !existing.is_empty()
 }
 
-fn main() {
-    // Tell Cargo to re-run this script if the 'scad' or cache directory changes
-    println!("cargo::rerun-if-changed=scad");
-    println!("cargo::rerun-if-changed=__scad_glbs");
-
-    // Ensure cross-platform compatibility for npm global binaries
-    let cmd = if cfg!(target_os = "windows") {
+fn run_scad_converter() -> Result<std::process::ExitStatus, std::io::Error> {
+    let scad_gltf_cmd = if cfg!(target_os = "windows") {
         "scad-gltf.cmd"
     } else {
         "scad-gltf"
     };
 
-    match Command::new(cmd)
+    match Command::new(scad_gltf_cmd)
         .args(["convert", "./scad", "./assets/models", "--cache"])
         .status()
     {
+        Ok(status) => Ok(status),
+        Err(err) if err.kind() == ErrorKind::NotFound => {
+            let scad_convert_cmd = if cfg!(target_os = "windows") {
+                "scad-convert.cmd"
+            } else {
+                "scad-convert"
+            };
+            Command::new(scad_convert_cmd)
+                .args(["./scad", "./assets/models", "--cache"])
+                .status()
+        }
+        Err(err) => Err(err),
+    }
+}
+
+fn main() {
+    // Tell Cargo to re-run this script if the 'scad' or cache directory changes
+    println!("cargo::rerun-if-changed=scad");
+    println!("cargo::rerun-if-changed=__scad_glbs");
+
+    match run_scad_converter() {
         Ok(status) => {
             if !status.success() {
-                panic!("scad-gltf convert failed with status: {}", status);
+                panic!("SCAD conversion failed with status: {}", status);
             }
         }
         Err(err) if err.kind() == ErrorKind::NotFound => {
             let copied = copy_cached_glbs_to_assets();
             if copied > 0 {
                 println!(
-                    "cargo::warning=scad-gltf CLI not found; using {} cached GLB fallback model(s) from __scad_glbs.",
+                    "cargo::warning=scad-gltf/scad-convert CLI not found; using {} cached GLB fallback model(s) from __scad_glbs.",
                     copied
                 );
             } else if has_existing_glbs(Path::new("assets/models")) {
                 println!(
-                    "cargo::warning=scad-gltf CLI not found; using existing GLB models in assets/models."
+                    "cargo::warning=scad-gltf/scad-convert CLI not found; using existing GLB models in assets/models."
                 );
             } else {
                 panic!(
-                    "Failed to execute scad-gltf (not found) and no cached GLB models were found in __scad_glbs. Is scad-gltf installed globally?"
+                    "Failed to execute scad-gltf or scad-convert (not found) and no cached GLB models were found in __scad_glbs. Is scad-gltf or scad-gltf-core installed globally?"
                 );
             }
         }
         Err(err) => {
             panic!(
-                "Failed to execute scad-gltf ({}). Is scad-gltf installed globally?",
+                "Failed to execute SCAD converter ({}). Is scad-gltf or scad-gltf-core installed globally?",
                 err
             );
         }

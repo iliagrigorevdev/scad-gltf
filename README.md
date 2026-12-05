@@ -11,11 +11,12 @@ Unlike standard OpenSCAD, this engine supports **PBR materials**, **hierarchical
 
 ## Choose Your Workflow
 
-| Workflow                                                  | Best For                                                                                                      | Setup                      |
-| :-------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------ | :------------------------- |
-| **[Scadify Web Editor](#1-scadify-web-editor)**           | Live modeling, AI prompts, GPU path tracing, running/exporting Godot 4 `.md` games, and sharing 3D links      | None (runs in browser)     |
-| **[`scad-gltf` CLI](#2-scad-gltf-cli)**                   | Batch conversion, local workspace syncing (`serve`), AI generation loops (`gen`), and MCP agent tools (`mcp`) | `npm install -g scad-gltf` |
-| **[JavaScript / Node.js API](#3-javascript--nodejs-api)** | Embedding SCAD compilation, prompt builders, or Markdown project tools in apps and scripts                    | `npm install scad-gltf`    |
+| Workflow                                                  | Best For                                                                                                      | Setup                        |
+| :-------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------ | :--------------------------- |
+| **[Scadify Web Editor](#1-scadify-web-editor)**           | Live modeling, AI prompts, GPU path tracing, running/exporting Godot 4 `.md` games, and sharing 3D links      | None (runs in browser)       |
+| **[`scad-gltf` CLI](#2-scad-gltf-cli)**                   | Batch conversion, local workspace syncing (`serve`), AI generation loops (`gen`), and MCP agent tools (`mcp`) | `npm install -g scad-gltf`   |
+| **`scad-gltf-core` (Lightweight)**                        | Minimal install without Web Editor, Puppeteer, Express, or MCP (`scad-convert` CLI + JS API)                  | `npm install scad-gltf-core` |
+| **[JavaScript / Node.js API](#3-javascript--nodejs-api)** | Embedding SCAD compilation, prompt builders, or Markdown project tools in apps and scripts                    | `npm install scad-gltf-core` |
 
 ## Highlights
 
@@ -181,8 +182,10 @@ Add to your MCP client configuration:
 
 ## 3. JavaScript / Node.js API
 
+Install the lightweight `scad-gltf-core` package (no editor, Puppeteer, Express, or MCP dependencies; `scad-gltf` also re-exports the same subpaths):
+
 ```bash
-npm install scad-gltf
+npm install scad-gltf-core
 ```
 
 ### Compiling OpenSCAD (`scad-gltf/convert`)
@@ -195,11 +198,11 @@ import {
   convertScadToGltf,
   convertScadTo3MF,
   SUPPORTED_EXTENSIONS,
-} from "scad-gltf/convert";
+} from "scad-gltf-core/convert";
 import fs from "node:fs";
 import path from "node:path";
 
-const wasmUrl = `file://${path.resolve("node_modules/scad-gltf/ext/openscad.wasm")}`;
+const wasmUrl = `file://${path.resolve("node_modules/scad-gltf-core/ext/openscad.wasm")}`;
 
 // Note: `scad-gltf` also uses an internal fetch polyfill in CLI commands;
 // in custom Node scripts, map file:// URLs to fs.readFileSync:
@@ -236,8 +239,8 @@ console.log("Supported:", [...SUPPORTED_EXTENSIONS]);
 **Vite / Web Bundlers** (no `fetch` polyfill needed):
 
 ```javascript
-import wasmUrl from "scad-gltf/openscad.wasm?url";
-import { convertScadToGltf } from "scad-gltf/convert";
+import wasmUrl from "scad-gltf-core/openscad.wasm?url";
+import { convertScadToGltf } from "scad-gltf-core/convert";
 
 const glbData = await convertScadToGltf("cylinder(h=20, r=5);", { wasmUrl });
 ```
@@ -252,7 +255,7 @@ import {
   buildProfilePrompt,
   buildProfileMessages,
   buildRefinementPrompt,
-} from "scad-gltf/prompt";
+} from "scad-gltf-core/prompt";
 
 // 1. Standalone OpenSCAD syntax prompt
 const scadPrompt = generatePrompt("a futuristic robot arm", {
@@ -407,7 +410,7 @@ translate([0, 0, 50]) rotate([0, 30, 0])
 cd openscad
 ./scripts/wasm-base-docker-run.sh emcmake cmake -B build-web -DCMAKE_BUILD_TYPE=Release -DEXPERIMENTAL=1
 ./scripts/wasm-base-docker-run.sh cmake --build build-web -j2
-cp build-web/openscad.js build-web/openscad.wasm ../ext/
+cp build-web/openscad.js build-web/openscad.wasm ../core/ext/
 ```
 
 ### Updating the OpenSCAD Subtree

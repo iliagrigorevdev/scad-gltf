@@ -1,5 +1,5 @@
-import { convertScadToGltf } from "scad-gltf/convert";
-import wasmUrl from "scad-gltf/openscad.wasm?url";
+import { convertScadToGltf } from "scad-gltf-core/convert";
+import wasmUrl from "scad-gltf-core/openscad.wasm?url";
 import {
   updateCameraAspect,
   computeModelBounds,
@@ -19,7 +19,7 @@ import {
   parseGlbBuffer,
   populateCameraSelect,
 } from "./viewer-core.js";
-import { extractModelNameFromScad } from "scad-gltf/utils";
+import { extractModelNameFromScad } from "scad-gltf-core/utils";
 
 const viewerContainer = document.getElementById("viewer-container");
 const viewerEl = document.getElementById("viewer");

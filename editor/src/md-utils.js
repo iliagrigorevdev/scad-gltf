@@ -16,7 +16,7 @@ import {
   analyzeMarkdownPatch,
   analyzeScadPatch,
   applyMarkdownPatchPlan,
-} from "scad-gltf/utils";
+} from "scad-gltf-core/utils";
 
 export {
   extractRootFolderFromMarkdownFiles,

@@ -2,8 +2,8 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { disposeThreeObject, parseGlbBuffer } from "./viewer-core.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { convertScadToGltf } from "scad-gltf/convert";
-import wasmUrl from "scad-gltf/openscad.wasm?url";
+import { convertScadToGltf } from "scad-gltf-core/convert";
+import wasmUrl from "scad-gltf-core/openscad.wasm?url";
 import {
   hashString,
   getUtf8ByteLength,

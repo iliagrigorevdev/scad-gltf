@@ -1,4 +1,4 @@
-import { extractFilesFromMarkdown, isScadFilePath } from "scad-gltf/utils";
+import { extractFilesFromMarkdown, isScadFilePath } from "scad-gltf-core/utils";
 
 export function hashString(str) {
   let h = 0x811c9dc5;

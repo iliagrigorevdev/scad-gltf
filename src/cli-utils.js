@@ -12,7 +12,7 @@ import {
   analyzeMarkdownPatch,
   analyzeScadPatch,
   applyMarkdownPatchPlan,
-} from "./utils.js";
+} from "scad-gltf-core/utils";
 
 const __filename = fs.realpathSync(url.fileURLToPath(import.meta.url));
 const __dirname = path.dirname(__filename);
@@ -963,7 +963,7 @@ export async function runCliApp({
 
   let promptRules = "";
   try {
-    const { generatePrompt } = await import("./prompt.js");
+    const { generatePrompt } = await import("scad-gltf-core/prompt");
     promptRules = generatePrompt(
       isRawScad ? task : "the 3D assets for the project",
       options,

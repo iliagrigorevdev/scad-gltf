@@ -5,7 +5,7 @@ import path from "node:path";
 import os from "node:os";
 
 import { writeExtractedFiles } from "../src/cli-utils.js";
-import { extractFilesFromMarkdown } from "../src/utils.js";
+import { extractFilesFromMarkdown } from "scad-gltf-core/utils";
 import { getProjectPrompts } from "../src/project-prompts.js";
 import {
   generatePrompt,
@@ -13,7 +13,7 @@ import {
   buildRefinementPrompt,
   getRefinementPatchRules,
   getScadRefinementPatchRules,
-} from "../src/prompt.js";
+} from "scad-gltf-core/prompt";
 
 test("Markdown Extraction - Standard Project Files", () => {
   const mdContent = `

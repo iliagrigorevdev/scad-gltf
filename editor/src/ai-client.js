@@ -2,7 +2,7 @@ import {
   isFenceClose,
   parseFenceOpen,
   parseMarkdownFileHeader,
-} from "scad-gltf/utils";
+} from "scad-gltf-core/utils";
 
 export function normalizeOpenAiBaseUrl(baseUrl) {
   const trimmed = String(baseUrl ?? "")

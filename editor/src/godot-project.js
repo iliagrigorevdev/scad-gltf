@@ -1,9 +1,9 @@
-import { convertScadToGltf } from "scad-gltf/convert";
+import { convertScadToGltf } from "scad-gltf-core/convert";
 import {
   extractFilesFromMarkdown,
   extractScadDependencies,
   isScadFilePath,
-} from "scad-gltf/utils";
+} from "scad-gltf-core/utils";
 import { buildGodotPck } from "./godot-pck.js";
 import { GODOT_ADDON_FILES } from "./prompt-ui.js";
 import JSZip from "jszip";

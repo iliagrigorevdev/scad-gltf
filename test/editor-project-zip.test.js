@@ -63,7 +63,7 @@ const promptUiUrl = ${JSON.stringify("data:text/javascript," + encodeURIComponen
 const jszipUrl = ${JSON.stringify("data:text/javascript," + encodeURIComponent(mockJsZipCode))};
 
 export async function resolve(specifier, context, nextResolve) {
-  if (specifier === "scad-gltf/convert") {
+  if (specifier === "scad-gltf-core/convert" || specifier === "scad-gltf-core/convert") {
     return { shortCircuit: true, url: convertUrl };
   }
   if (
@@ -350,4 +350,13 @@ test("addons - UE ScadImportFactory.cpp and Rust build.rs include __scad_glbs fa
   assert.ok(ueFactoryCpp.includes("IsScadGltfAvailable"));
   assert.ok(ueFactoryCpp.includes("__scad_glbs"));
   assert.ok(ueFactoryCpp.includes("GetCachedGlbPath"));
+  assert.ok(rustBuildRs.includes("scad-convert"));
+  assert.ok(ueFactoryCpp.includes("scad-convert"));
+
+  const godotImporter = fs.readFileSync(
+    path.join(repoRoot, "godot/addons/scad_importer/scad_importer.gd"),
+    "utf-8",
+  );
+  assert.ok(godotImporter.includes("scad-convert"));
+  assert.ok(godotImporter.includes("__scad_glbs"));
 });

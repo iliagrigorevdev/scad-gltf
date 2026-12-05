@@ -1,14 +1,15 @@
 import test from "node:test";
 import assert from "node:assert";
 import path from "node:path";
+import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { convertScadToGltf } from "../src/convert.js";
-import { installWasmFetchPolyfill } from "../src/process-utils.js";
+import { convertScadToGltf } from "scad-gltf-core/convert";
+import { installWasmFetchPolyfill } from "scad-gltf-core/process-utils";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const wasmPath = path.resolve(__dirname, "../ext/openscad.wasm");
+const wasmPath = path.resolve(__dirname, "../core/ext/openscad.wasm");
 const wasmUrl = pathToFileURL(wasmPath).href;
 
 installWasmFetchPolyfill();

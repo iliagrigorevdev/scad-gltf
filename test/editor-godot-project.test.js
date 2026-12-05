@@ -49,7 +49,7 @@ const promptUiUrl = ${JSON.stringify("data:text/javascript," + encodeURIComponen
 const jszipUrl = ${JSON.stringify("data:text/javascript," + encodeURIComponent(mockJsZipCode))};
 
 export async function resolve(specifier, context, nextResolve) {
-  if (specifier === "scad-gltf/convert") {
+  if (specifier === "scad-gltf-core/convert" || specifier === "scad-gltf-core/convert") {
     return { shortCircuit: true, url: convertUrl };
   }
   if (specifier === "./prompt-ui.js" && context.parentURL?.endsWith("/editor/src/godot-project.js")) {

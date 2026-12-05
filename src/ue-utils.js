@@ -1,7 +1,7 @@
 import path from "node:path";
 import os from "node:os";
 import fs from "node:fs";
-import { spawnWithTimeout } from "./process-utils.js";
+import { spawnWithTimeout } from "scad-gltf-core/process-utils";
 
 const PLATFORM_CONFIG = {
   win32: {

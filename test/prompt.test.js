@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert";
-import { generatePrompt } from "../src/prompt.js";
+import { generatePrompt } from "scad-gltf-core/prompt";
 
 test("Prompt Generator - Requires Description", () => {
   assert.throws(

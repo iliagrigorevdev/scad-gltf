@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { extractScadDependencies } from "scad-gltf/utils";
+import { extractScadDependencies } from "scad-gltf-core/utils";
 
 export function updateCameraAspect(cam, w, h) {
   if (!cam) return;

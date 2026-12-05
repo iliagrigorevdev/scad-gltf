@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import url from "node:url";
-import { getPromptProfile } from "./prompt-profiles.js";
+import { getPromptProfile } from "scad-gltf-core/prompt-profiles";
 
 const __filename = url.fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
