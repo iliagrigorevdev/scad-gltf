@@ -11,12 +11,12 @@ Unlike standard OpenSCAD, this engine supports **PBR materials**, **hierarchical
 
 ## Choose Your Workflow
 
-| Workflow                                                  | Best For                                                                                                      | Setup                        |
-| :-------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------ | :--------------------------- |
-| **[Scadify Web Editor](#1-scadify-web-editor)**           | Live modeling, AI prompts, GPU path tracing, running/exporting Godot 4 `.md` games, and sharing 3D links      | None (runs in browser)       |
-| **[`scad-gltf` CLI](#2-scad-gltf-cli)**                   | Batch conversion, local workspace syncing (`serve`), AI generation loops (`gen`), and MCP agent tools (`mcp`) | `npm install -g scad-gltf`   |
-| **[`scad-gltf-core` (Lightweight)](./core/README.md)**    | Minimal install without Web Editor, Puppeteer, Express, or MCP (`scad-convert` CLI + JS API)                  | `npm install scad-gltf-core` |
-| **[JavaScript / Node.js API](#3-javascript--nodejs-api)** | Embedding SCAD compilation, prompt builders, or Markdown project tools in apps and scripts                    | `npm install scad-gltf-core` |
+| Workflow                                                                                                    | Best For                                                                                                      | Setup                        |
+| :---------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------ | :--------------------------- |
+| **[Scadify Web Editor](#1-scadify-web-editor)**                                                             | Live modeling, AI prompts, GPU path tracing, running/exporting Godot 4 `.md` games, and sharing 3D links      | None (runs in browser)       |
+| **[`scad-gltf` CLI](#2-scad-gltf-cli)**                                                                     | Batch conversion, local workspace syncing (`serve`), AI generation loops (`gen`), and MCP agent tools (`mcp`) | `npm install -g scad-gltf`   |
+| **[`scad-gltf-core` (Lightweight)](https://github.com/iliagrigorevdev/scad-gltf/blob/main/core/README.md)** | Minimal install without Web Editor, Puppeteer, Express, or MCP (`scad-convert` CLI + JS API)                  | `npm install scad-gltf-core` |
+| **[JavaScript / Node.js API](#3-javascript--nodejs-api)**                                                   | Embedding SCAD compilation, prompt builders, or Markdown project tools in apps and scripts                    | `npm install scad-gltf-core` |
 
 ## Highlights
 
@@ -57,7 +57,7 @@ Unlike standard OpenSCAD, this engine supports **PBR materials**, **hierarchical
 
 ### Google AI Studio Chrome Extension
 
-The extension in [`editor/`](./editor) integrates directly into Google AI Studio:
+The extension in [`editor/`](https://github.com/iliagrigorevdev/scad-gltf/tree/main/editor) integrates directly into Google AI Studio:
 
 - Adds **Preview 3D** buttons to `openscad`/`scad` code blocks with interactive camera, animation, lighting, and local `scad-gltf serve` save/dependency support.
 - Captures preview PNGs directly into the AI Studio chat input for visual feedback.
@@ -182,13 +182,13 @@ Add to your MCP client configuration:
 
 ## 3. JavaScript / Node.js API
 
-Install the lightweight `scad-gltf-core` package (no editor, Puppeteer, Express, or MCP dependencies; `scad-gltf` also re-exports the same subpaths):
+Install the lightweight `scad-gltf-core` package (no editor, Puppeteer, Express, or MCP dependencies):
 
 ```bash
 npm install scad-gltf-core
 ```
 
-### Compiling OpenSCAD (`scad-gltf/convert`)
+### Compiling OpenSCAD (`scad-gltf-core/convert`)
 
 **Node.js** (polyfill `fetch` for local `file://` `.wasm` loading):
 
@@ -247,7 +247,7 @@ const glbData = await convertScadToGltf("cylinder(h=20, r=5);", { wasmUrl });
 
 **Options:** `wasmUrl` (`string`), `binary` (`boolean`, default `true`), `variables` (`Object`, `-D` flags), `lazyUnion` (`boolean`, default `false`), `additionalFiles` (`Record<string, string>` for `include`/`use`).
 
-### AI Prompt Builders (`scad-gltf/prompt`)
+### AI Prompt Builders (`scad-gltf-core/prompt`)
 
 ```javascript
 import {
@@ -437,4 +437,4 @@ git subtree pull --prefix=openscad openscad master --squash
 
 ## License
 
-Licensed under the **GNU General Public License v2.0 or later** (`GPL-2.0-or-later`), inheriting from [OpenSCAD](https://openscad.org/). See [`LICENSE`](./LICENSE) for the full license text.
+Licensed under the **GNU General Public License v2.0 or later** (`GPL-2.0-or-later`), inheriting from [OpenSCAD](https://openscad.org/). See [`LICENSE`](https://github.com/iliagrigorevdev/scad-gltf/blob/main/LICENSE) for the full license text.
