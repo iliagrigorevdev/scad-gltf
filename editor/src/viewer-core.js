@@ -73,6 +73,8 @@ export function createViewerContext({
   PathTracerClass = null,
   onControlsChange = null,
   onHdrLoaded = null,
+  onPathTracerProgress = null,
+  onPathTracerComplete = null,
 } = {}) {
   const initialW = width || containerEl?.clientWidth || window.innerWidth;
   const initialH = height || containerEl?.clientHeight || window.innerHeight;
@@ -179,6 +181,16 @@ export function createViewerContext({
       pathTracer.maxTransparentBounces = 10;
       pathTracer.multipleImportanceSampling = true;
       pathTracer.filterGlossyFactor = 0.2;
+      if (onPathTracerProgress) {
+        pathTracer.addEventListener("progress", (e) => {
+          onPathTracerProgress(e, ctx);
+        });
+      }
+      if (onPathTracerComplete) {
+        pathTracer.addEventListener("complete", (e) => {
+          onPathTracerComplete(e, ctx);
+        });
+      }
       ctx.pathTracer = pathTracer;
 
       if (pathTracerScenePending) {

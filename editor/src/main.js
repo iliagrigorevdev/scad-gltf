@@ -230,6 +230,14 @@ let isCompiling = false;
 let pendingCode = null;
 let captureNextFrame = false;
 let activeVideoRecorder = null;
+let lastRenderTimeText = "";
+let ptStartTime = 0;
+let ptPassCount = 0;
+let ptStage = "preparing";
+let ptStageProgress = null;
+let ptSampleStats = null;
+let ptIsComplete = false;
+let ptCompletedAt = null;
 
 // Track connection and state
 let isServerConnected = false;
@@ -2533,6 +2541,7 @@ async function compileAndRender(scadCode) {
       applyDerivedModelName(null);
     }
     clearCurrentMesh();
+    lastRenderTimeText = "";
     if (renderTimeEl) renderTimeEl.style.display = "none";
     return;
   }
@@ -2566,6 +2575,7 @@ async function compileAndRender(scadCode) {
       entryCode = files["main.scad"];
     } else {
       clearCurrentMesh();
+      lastRenderTimeText = "";
       if (renderTimeEl) renderTimeEl.style.display = "none";
       if (!isGodotProject) {
         const rootFolder = extractRootFolderFromMarkdownFiles(files);
@@ -2620,15 +2630,17 @@ async function compileAndRender(scadCode) {
     await rebuildSceneFromGLTF(currentGltfData);
     if (isGodotPlaying) return;
 
+    const endTime = performance.now();
+    lastRenderTimeText = `Rendered in ${((endTime - startTime) / 1000).toFixed(2)}s`;
     if (renderTimeEl) {
-      const endTime = performance.now();
-      renderTimeEl.innerText = `Rendered in ${((endTime - startTime) / 1000).toFixed(2)}s`;
+      renderTimeEl.innerText = lastRenderTimeText;
     }
     maybeCreateAutoVersion("Rendered");
   } catch (e) {
     console.error(e);
+    lastRenderTimeText = "Compilation failed";
     if (renderTimeEl && !isGodotPlaying) {
-      renderTimeEl.innerText = "Compilation failed";
+      renderTimeEl.innerText = lastRenderTimeText;
     }
   } finally {
     isCompiling = false;
@@ -2827,6 +2839,9 @@ captureImageBtn.onclick = () => {
       onFinished: () => {
         activeVideoRecorder = null;
         updateCaptureButtonState();
+        if (pathTracingCb && pathTracingCb.checked && viewerCtx.pathTracer) {
+          resetPathTracerProgress();
+        }
       },
     });
     if (recorder) {
@@ -2973,7 +2988,14 @@ function appendGodotLog(text, level = "info") {
 function setScadViewerUiVisible(visible) {
   if (viewerEl) viewerEl.style.display = visible ? "" : "none";
   if (viewerControlsEl) viewerControlsEl.style.display = visible ? "" : "none";
-  if (renderTimeEl && !visible) renderTimeEl.style.display = "none";
+  if (renderTimeEl) {
+    if (!visible) {
+      renderTimeEl.style.display = "none";
+    } else if (currentMesh && lastRenderTimeText) {
+      renderTimeEl.style.display = "block";
+      renderTimeEl.innerText = lastRenderTimeText;
+    }
+  }
   if (animControlsSection) {
     animControlsSection.style.display =
       visible &&
@@ -3668,6 +3690,7 @@ window.addEventListener("drop", async (e) => {
           );
           viewerCtx.applyPathTracingBackground(isPT);
           if (isPT) {
+            resetPathTracerProgress();
             viewerCtx.setPathTracerScene(activeCamera);
           }
           URL.revokeObjectURL(url);
@@ -4036,6 +4059,122 @@ backendDeleteBtn.onclick = async () => {
 // --- Three.js Setup ---
 const pathTracingCb = document.getElementById("path-tracing-cb");
 
+function resetPathTracerProgress() {
+  ptStartTime = performance.now();
+  ptPassCount = 0;
+  ptStage = "preparing";
+  ptStageProgress = null;
+  ptSampleStats = null;
+  ptIsComplete = false;
+  ptCompletedAt = null;
+}
+
+function updatePathTracerProgressLabel() {
+  if (!renderTimeEl || !viewerCtx.pathTracer || !currentMesh || isCompiling) {
+    return;
+  }
+
+  const pt = viewerCtx.pathTracer;
+  const maxSamples = pt.maxSamples;
+  const hasFiniteMax =
+    typeof maxSamples === "number" &&
+    Number.isFinite(maxSamples) &&
+    maxSamples > 0;
+
+  const rawScalarSamples =
+    typeof pt.samples === "number" && Number.isFinite(pt.samples)
+      ? pt.samples
+      : null;
+
+  const avgSamples =
+    ptSampleStats && typeof ptSampleStats.avg === "number"
+      ? Math.max(0, Math.floor(ptSampleStats.avg))
+      : rawScalarSamples !== null
+        ? Math.max(0, Math.floor(rawScalarSamples))
+        : null;
+
+  const isComplete =
+    ptIsComplete ||
+    Boolean(pt.complete) ||
+    (hasFiniteMax && avgSamples !== null && avgSamples >= maxSamples);
+
+  if (isComplete && ptCompletedAt === null) {
+    ptCompletedAt = performance.now();
+    if (typeof pt.getRenderTime === "function") {
+      const rt = pt.getRenderTime();
+      if (Number.isFinite(rt) && rt > 0) {
+        ptStartTime = ptCompletedAt - rt;
+      }
+    }
+  } else if (!isComplete) {
+    ptCompletedAt = null;
+  }
+
+  const ptRenderTimeMs =
+    !isComplete && typeof pt.getRenderTime === "function"
+      ? pt.getRenderTime()
+      : null;
+  const elapsedMs =
+    ptRenderTimeMs !== null &&
+    Number.isFinite(ptRenderTimeMs) &&
+    ptRenderTimeMs > 0
+      ? ptRenderTimeMs
+      : (ptCompletedAt ?? performance.now()) - ptStartTime;
+  const elapsedSec = Math.max(0, elapsedMs / 1000).toFixed(1);
+
+  let text;
+  if (ptStage === "building" && !isComplete) {
+    const pct =
+      ptStageProgress !== null
+        ? ` (${Math.round(ptStageProgress * 100)}%)`
+        : "";
+    text = `Path tracing: building BVH${pct}...`;
+  } else if (ptStage === "compiling" && !isComplete) {
+    const pct =
+      ptStageProgress !== null
+        ? ` (${Math.round(ptStageProgress * 100)}%)`
+        : "";
+    text = `Path tracing: compiling shaders${pct}...`;
+  } else if (ptStage === "denoising" && !isComplete) {
+    const pct =
+      ptStageProgress !== null
+        ? ` (${Math.round(ptStageProgress * 100)}%)`
+        : "";
+    text = `Path tracing: denoising${pct}...`;
+  } else if (avgSamples !== null && (avgSamples > 0 || isComplete)) {
+    if (hasFiniteMax) {
+      const pct =
+        ptStageProgress !== null
+          ? Math.min(100, Math.round(ptStageProgress * 100))
+          : Math.min(100, Math.round((avgSamples / maxSamples) * 100));
+      text = isComplete
+        ? `Path traced: ${avgSamples}/${maxSamples} samples (100%, ${elapsedSec}s)`
+        : `Path tracing: ${avgSamples}/${maxSamples} samples (${pct}%, ${elapsedSec}s)`;
+    } else {
+      const unit = avgSamples === 1 ? "sample" : "samples";
+      const sps =
+        ptSampleStats &&
+        typeof ptSampleStats.samplesPerSecond === "number" &&
+        ptSampleStats.samplesPerSecond > 0
+          ? `${ptSampleStats.samplesPerSecond.toFixed(1)} sps, `
+          : "";
+      text = `Path tracing: ${avgSamples} ${unit} (${sps}${elapsedSec}s)`;
+    }
+  } else if (ptPassCount > 0) {
+    const unit = ptPassCount === 1 ? "pass" : "passes";
+    text = `Path tracing: ${ptPassCount} ${unit} (${elapsedSec}s)`;
+  } else {
+    text = hasFiniteMax
+      ? `Path tracing: 0/${maxSamples} samples (0%)`
+      : "Path tracing: preparing...";
+  }
+
+  renderTimeEl.style.display = "block";
+  if (renderTimeEl.innerText !== text) {
+    renderTimeEl.innerText = text;
+  }
+}
+
 function syncMainEnvironmentVisibility(forcePathTracing = null) {
   const isPT =
     forcePathTracing !== null
@@ -4055,6 +4194,7 @@ const viewerCtx = createViewerContext({
   PathTracerClass: WebGPUPathTracer,
   onControlsChange: () => {
     if (pathTracingCb && pathTracingCb.checked) {
+      resetPathTracerProgress();
       viewerCtx.updatePathTracerCamera();
     }
   },
@@ -4066,7 +4206,58 @@ const viewerCtx = createViewerContext({
     syncMainEnvironmentVisibility(isPT);
     ctx.applyPathTracingBackground(isPT);
     if (isPT) {
+      resetPathTracerProgress();
       ctx.setPathTracerScene(activeCamera);
+    }
+  },
+  onPathTracerProgress: (e) => {
+    if (e?.stage && e.stage !== ptStage) {
+      if (e.stage === "rendering") {
+        ptPassCount = 0;
+      }
+      ptStage = e.stage;
+    }
+    ptStageProgress =
+      typeof e?.progress === "number" && Number.isFinite(e.progress)
+        ? e.progress
+        : null;
+    if (e?.samples != null) {
+      if (typeof e.samples === "number") {
+        ptSampleStats = {
+          min: e.samples,
+          max: e.samples,
+          avg: e.samples,
+          samplesPerSecond: 0,
+        };
+      } else if (typeof e.samples === "object") {
+        ptSampleStats = e.samples;
+      }
+    }
+    if (ptStage !== "rendering") {
+      ptIsComplete = false;
+      ptCompletedAt = null;
+    }
+    if (
+      pathTracingCb &&
+      pathTracingCb.checked &&
+      !activeVideoRecorder &&
+      !isGodotPlaying
+    ) {
+      updatePathTracerProgressLabel();
+    }
+  },
+  onPathTracerComplete: () => {
+    ptIsComplete = true;
+    if (ptCompletedAt === null) {
+      ptCompletedAt = performance.now();
+    }
+    if (
+      pathTracingCb &&
+      pathTracingCb.checked &&
+      !activeVideoRecorder &&
+      !isGodotPlaying
+    ) {
+      updatePathTracerProgressLabel();
     }
   },
 });
@@ -4096,6 +4287,7 @@ const animController = createAnimationController({
   onPlayStateChange: () => updateCaptureButtonState(),
   onScrub: () => {
     if (pathTracingCb && pathTracingCb.checked && viewerCtx.pathTracer) {
+      resetPathTracerProgress();
       syncMainEnvironmentVisibility(true);
       viewerCtx.setPathTracerScene(activeCamera);
     }
@@ -4116,7 +4308,16 @@ if (pathTracingCb) {
     syncMainEnvironmentVisibility(isPT);
     viewerCtx.applyPathTracingBackground(isPT);
     if (isPT) {
+      resetPathTracerProgress();
       viewerCtx.setPathTracerScene(activeCamera);
+      updatePathTracerProgressLabel();
+    } else if (renderTimeEl) {
+      if (currentMesh && lastRenderTimeText) {
+        renderTimeEl.style.display = "block";
+        renderTimeEl.innerText = lastRenderTimeText;
+      } else {
+        renderTimeEl.style.display = "none";
+      }
     }
   });
 }
@@ -4148,6 +4349,7 @@ bindViewerControls({
     syncMainEnvironmentVisibility(isPT);
 
     if (isPT) {
+      resetPathTracerProgress();
       viewerCtx.setPathTracerScene(activeCamera);
     }
   },
@@ -4167,6 +4369,7 @@ bindViewerControls({
     renderPass.camera = activeCamera;
 
     if (pathTracingCb && pathTracingCb.checked && viewerCtx.pathTracer) {
+      resetPathTracerProgress();
       viewerCtx.setPathTracerScene(activeCamera);
     }
   },
@@ -4195,6 +4398,7 @@ async function rebuildSceneFromGLTF(gltfData) {
   if (currentMesh) {
     animController.resetToZero();
     if (pathTracingCb && pathTracingCb.checked && viewerCtx.pathTracer) {
+      resetPathTracerProgress();
       syncMainEnvironmentVisibility(true);
       viewerCtx.setPathTracerScene(activeCamera);
     }
@@ -4275,6 +4479,7 @@ async function rebuildSceneFromGLTF(gltfData) {
 
     syncMainEnvironmentVisibility();
     if (pathTracingCb && pathTracingCb.checked && viewerCtx.pathTracer) {
+      resetPathTracerProgress();
       viewerCtx.setPathTracerScene(activeCamera);
     }
   }
@@ -4301,6 +4506,7 @@ function fitCamera() {
   syncMainEnvironmentVisibility();
 
   if (pathTracingCb && pathTracingCb.checked && viewerCtx.pathTracer) {
+    resetPathTracerProgress();
     viewerCtx.setPathTracerScene(activeCamera);
   }
 }
@@ -4344,6 +4550,14 @@ function animate() {
   if (isPT) {
     if (!isRecording) {
       viewerCtx.renderPathTracerSample();
+      if (
+        (ptStage === "preparing" || ptStage === "rendering") &&
+        !ptIsComplete &&
+        !viewerCtx.pathTracer.complete
+      ) {
+        ptPassCount++;
+      }
+      updatePathTracerProgressLabel();
     }
   } else if (!isRecording) {
     viewerCtx.render();
