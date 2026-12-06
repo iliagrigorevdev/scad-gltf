@@ -46,6 +46,10 @@ import {
   setupMeshShadowsAndWireframe,
   applyDynamicBoundsToLights,
   extractCamerasAndLights,
+  buildEmbeddedHtmlDocument,
+  isPostMessageHash,
+  hasPostMessageParam,
+  hasEmbedParam,
 } from "./shared.js";
 import {
   createViewerContext,
@@ -131,6 +135,7 @@ const renderBtn = document.getElementById("render-btn");
 const loadScadBtn = document.getElementById("load-scad-btn");
 const downloadScadBtn = document.getElementById("download-scad-btn");
 const downloadMdBtn = document.getElementById("download-md-btn");
+const downloadHtmlBtn = document.getElementById("download-html-btn");
 const exportGltfBtn = document.getElementById("export-gltf-btn");
 const export3mfBtn = document.getElementById("export-3mf-btn");
 const captureImageBtn = document.getElementById("capture-image-btn");
@@ -2855,7 +2860,118 @@ captureImageBtn.onclick = () => {
   }
 };
 
-// --- Share Logic ---
+// --- Share & HTML Export Logic ---
+async function buildShareableContent() {
+  const rawCode = editorEl.value;
+  if (!rawCode.trim()) return "";
+
+  // 1. Parse current editor content to see if it's already a bundle
+  let filesToShare = {};
+  const isMd = isMarkdownContent(rawCode);
+
+  if (isMd) {
+    filesToShare = extractFilesFromMarkdown(rawCode);
+  } else {
+    let mainName = modelNameInputEl.value.trim() || "main.scad";
+    if (
+      !mainName.toLowerCase().endsWith(".scad") &&
+      !mainName.toLowerCase().endsWith(".md")
+    ) {
+      mainName += ".scad";
+    }
+    filesToShare[mainName] = rawCode;
+  }
+
+  // 2. Auto-fetch all dependencies automatically (if connected to local backend)
+  const allCode = Object.values(filesToShare).join("\n");
+  const additionalFiles = await fetchDependenciesWrapper(allCode);
+  const addedDeps = Object.entries(additionalFiles).filter(
+    ([depPath]) => !filesToShare[depPath],
+  );
+
+  // 3. Build the final string to encode
+  if (addedDeps.length === 0) {
+    return rawCode;
+  }
+
+  if (isMd) {
+    let extraBlocks = "";
+    for (const [depPath, depContent] of addedDeps) {
+      const lang = getMarkdownLangFromPath(depPath);
+      const fence = getSafeFenceForContent(depContent);
+      extraBlocks += `### ${depPath}\n${fence}${lang}\n${depContent}\n${fence}\n\n`;
+    }
+    const sep = rawCode.endsWith("\n\n")
+      ? ""
+      : rawCode.endsWith("\n")
+        ? "\n"
+        : "\n\n";
+    return rawCode + sep + extraBlocks;
+  }
+
+  const mainName = Object.keys(filesToShare)[0];
+  const mainLang = getMarkdownLangFromPath(mainName);
+  const mainFence = getSafeFenceForContent(rawCode);
+  let finalCodeToEncode = `### ${mainName}\n${mainFence}${mainLang}\n${rawCode}\n${mainFence}\n\n`;
+  for (const [depPath, depContent] of addedDeps) {
+    const lang = getMarkdownLangFromPath(depPath);
+    const fence = getSafeFenceForContent(depContent);
+    finalCodeToEncode += `### ${depPath}\n${fence}${lang}\n${depContent}\n${fence}\n\n`;
+  }
+  return finalCodeToEncode;
+}
+
+if (downloadHtmlBtn) {
+  downloadHtmlBtn.onclick = async () => {
+    const rawCode = editorEl.value;
+    if (!rawCode.trim()) return;
+
+    const originalText = downloadHtmlBtn.innerText;
+    downloadHtmlBtn.innerText = "⏳ Preparing...";
+    downloadHtmlBtn.disabled = true;
+
+    try {
+      const finalCodeToEncode = await buildShareableContent();
+      const encoded = await encodeCode(finalCodeToEncode);
+      const shouldEmbed = Boolean(embedShareCb && embedShareCb.checked);
+
+      const frameUrlObj = new URL(window.location.href);
+      frameUrlObj.search = "";
+      if (shouldEmbed) {
+        frameUrlObj.searchParams.set("embed", "1");
+      }
+      frameUrlObj.hash = shouldEmbed ? "embed-pm" : "pm";
+
+      const rawModelName = modelNameInputEl.value.trim();
+      const baseName = stripModelExtension(getDownloadName()) || "model";
+      let displayTitle = stripModelExtension(rawModelName);
+      displayTitle = displayTitle
+        ? displayTitle
+            .replace(/[-_]/g, " ")
+            .replace(/\b\w/g, (c) => c.toUpperCase())
+        : "Scadify";
+
+      const fallbackExt = isMarkdownContent(finalCodeToEncode)
+        ? ".md"
+        : ".scad";
+      const html = buildEmbeddedHtmlDocument({
+        encoded,
+        name: rawModelName || `${baseName}${fallbackExt}`,
+        title: displayTitle,
+        frameUrl: frameUrlObj.toString(),
+      });
+
+      downloadBlob(new Blob([html], { type: "text/html" }), `${baseName}.html`);
+    } catch (err) {
+      console.error("Failed to export HTML:", err);
+      alert("Failed to export HTML: " + (err?.message || err));
+    } finally {
+      downloadHtmlBtn.innerText = originalText;
+      downloadHtmlBtn.disabled = false;
+    }
+  };
+}
+
 shareBtn.onclick = async () => {
   const originalText = shareBtn.innerText;
   shareBtn.innerText = "⏳ Preparing...";
@@ -2874,63 +2990,12 @@ shareBtn.onclick = async () => {
       url.searchParams.delete("embed");
     }
     url.searchParams.delete("file");
+    url.searchParams.delete("pm");
 
     if (!rawCode.trim()) {
       finalUrl = url.origin + url.pathname + url.search;
     } else {
-      // 1. Parse current editor content to see if it's already a bundle
-      let filesToShare = {};
-      const isMd = isMarkdownContent(rawCode);
-
-      if (isMd) {
-        filesToShare = extractFilesFromMarkdown(rawCode);
-      } else {
-        let mainName = modelNameInputEl.value.trim() || "main.scad";
-        if (
-          !mainName.toLowerCase().endsWith(".scad") &&
-          !mainName.toLowerCase().endsWith(".md")
-        ) {
-          mainName += ".scad";
-        }
-        filesToShare[mainName] = rawCode;
-      }
-
-      // 2. Auto-fetch all dependencies automatically (if connected to local backend)
-      let allCode = Object.values(filesToShare).join("\n");
-      const additionalFiles = await fetchDependenciesWrapper(allCode);
-      const addedDeps = Object.entries(additionalFiles).filter(
-        ([depPath]) => !filesToShare[depPath],
-      );
-
-      // 3. Build the final string to encode
-      let finalCodeToEncode = "";
-
-      if (addedDeps.length === 0) {
-        finalCodeToEncode = rawCode;
-      } else if (isMd) {
-        let extraBlocks = "";
-        for (const [depPath, depContent] of addedDeps) {
-          const lang = getMarkdownLangFromPath(depPath);
-          const fence = getSafeFenceForContent(depContent);
-          extraBlocks += `### ${depPath}\n${fence}${lang}\n${depContent}\n${fence}\n\n`;
-        }
-        const sep = rawCode.endsWith("\n\n")
-          ? ""
-          : rawCode.endsWith("\n")
-            ? "\n"
-            : "\n\n";
-        finalCodeToEncode = rawCode + sep + extraBlocks;
-      } else {
-        const mainName = Object.keys(filesToShare)[0];
-        const mainLang = getMarkdownLangFromPath(mainName);
-        const mainFence = getSafeFenceForContent(rawCode);
-        finalCodeToEncode = `### ${mainName}\n${mainFence}${mainLang}\n${rawCode}\n${mainFence}\n\n`;
-        for (const [depPath, depContent] of addedDeps) {
-          const lang = getMarkdownLangFromPath(depPath);
-          const fence = getSafeFenceForContent(depContent);
-          finalCodeToEncode += `### ${depPath}\n${fence}${lang}\n${depContent}\n${fence}\n\n`;
-        }
-      }
+      const finalCodeToEncode = await buildShareableContent();
 
       // 4. Compress and apply hash to URL
       const hash = await encodeCode(finalCodeToEncode);
@@ -3615,10 +3680,12 @@ if (runnerLogsClearBtn && runnerLogsOutput) {
 let isExpandedMode = false;
 let isEmbedMode = false;
 
-function hasEmbedParam() {
-  const params = new URLSearchParams(window.location.search);
-  const val = params.get("embed");
-  return val === "1" || val === "true";
+function isCurrentEmbedRequest() {
+  return hasEmbedParam(window.location.search, window.location.hash);
+}
+
+function isCurrentPostMessageRequest() {
+  return hasPostMessageParam(window.location.search, window.location.hash);
 }
 
 function setExpandedMode(expanded) {
@@ -4589,13 +4656,86 @@ const isLocal = ["localhost", "127.0.0.1", ""].includes(
 );
 editorEl.placeholder = "Enter OpenSCAD code here...";
 
+let postMessageInitialized = false;
+let pendingPostMessageData = null;
+
+async function handleIncomingPostMessageContent(data) {
+  let code = null;
+  if (typeof data.encoded === "string" && data.encoded.length > 0) {
+    code = await decodeCode(data.encoded);
+  } else if (typeof data.content === "string") {
+    code = data.content;
+  }
+  if (code === null) return;
+
+  const explicitName =
+    typeof data.name === "string" && data.name.trim() ? data.name.trim() : null;
+
+  if (isGodotPlaying) stopGodotPlayer({ skipCompile: true });
+
+  if (isEmbedMode) {
+    clearLastPatchToast();
+    isRestoringWorkspace = true;
+    try {
+      autoDerivedModelName = null;
+      pendingForceNameOverride = false;
+      editorEl.value = code;
+      modelNameInputEl.value = explicitName || "";
+      currentEntryFile = null;
+      currentEntryScadFile = null;
+    } finally {
+      isRestoringWorkspace = false;
+    }
+    syncMdFilesUi(editorEl.value);
+    checkChanges();
+
+    const godotProject = parseGodotMarkdownProject(getEditorContent());
+    if (godotProject) {
+      launchGodotProject(godotProject);
+    } else {
+      startScadViewerLoop();
+      compileAndRender(getEditorContent());
+    }
+  } else {
+    await openModelInLocalStore({
+      content: code,
+      name: explicitName,
+      fallbackPrefix: "HTML Model",
+      versionLabel: "Embedded HTML",
+    });
+    checkChanges();
+    startScadViewerLoop();
+    compileAndRender(getEditorContent());
+  }
+
+  if (window.parent && window.parent !== window) {
+    window.parent.postMessage({ type: "SCADIFY_LOADED" }, "*");
+  }
+}
+
+window.addEventListener("message", async (event) => {
+  if (event.source !== window.parent && event.source !== window) return;
+  const data = event.data;
+  if (!data || typeof data !== "object") return;
+  if (data.type !== "SCADIFY_LOAD_CONTENT") return;
+
+  if (!postMessageInitialized) {
+    pendingPostMessageData = data;
+    return;
+  }
+  await handleIncomingPostMessageContent(data);
+});
+
 window.addEventListener("hashchange", async () => {
+  if (isPostMessageHash(window.location.hash)) {
+    return;
+  }
   if (window.location.hash && window.location.hash.length > 1) {
     try {
       const hash = window.location.hash.substring(1);
       const code = await decodeCode(hash);
       if (code !== null) {
-        if (hasEmbedParam()) {
+        if (isCurrentEmbedRequest()) {
           setEmbedMode(true);
         }
         await openModelInLocalStore({
@@ -4641,18 +4781,31 @@ window.addEventListener("hashchange", async () => {
 });
 
 (async function init() {
-  if (hasEmbedParam()) {
+  if (isCurrentEmbedRequest()) {
     setEmbedMode(true);
   }
+
+  const waitForPostMessage =
+    isCurrentPostMessageRequest() && window.parent && window.parent !== window;
 
   if (isLocal) {
     const url = backendUrlEl.value.trim();
     await connectToServer(url, true);
   }
 
-  await initLocalPersistence();
+  if (!waitForPostMessage || !isEmbedMode) {
+    await initLocalPersistence();
+  } else {
+    await refreshLocalModelsUi();
+    await refreshVersionsUi();
+  }
 
-  if (window.location.hash && window.location.hash.length > 1) {
+  if (
+    !waitForPostMessage &&
+    window.location.hash &&
+    window.location.hash.length > 1 &&
+    !isPostMessageHash(window.location.hash)
+  ) {
     try {
       const hash = window.location.hash.substring(1);
       const code = await decodeCode(hash);
@@ -4666,7 +4819,7 @@ window.addEventListener("hashchange", async () => {
     } catch (e) {
       console.error("Failed to decode hash", e);
     }
-  } else {
+  } else if (!waitForPostMessage) {
     const fileUrl = getFileParam(window.location.search);
     if (fileUrl) {
       try {
@@ -4684,6 +4837,19 @@ window.addEventListener("hashchange", async () => {
         updateLocalSaveStatus("Failed to load URL model", false);
       }
     }
+  }
+
+  postMessageInitialized = true;
+
+  if (waitForPostMessage) {
+    if (pendingPostMessageData) {
+      const dataToLoad = pendingPostMessageData;
+      pendingPostMessageData = null;
+      await handleIncomingPostMessageContent(dataToLoad);
+      return;
+    }
+    window.parent.postMessage({ type: "SCADIFY_READY" }, "*");
+    return;
   }
 
   checkChanges();

@@ -218,6 +218,24 @@ export function getFileParam(search = "") {
   return val && val.trim() ? val.trim() : null;
 }
 
+export function isPostMessageHash(hash = "") {
+  return hash === "#pm" || hash === "#embed-pm";
+}
+
+export function hasPostMessageParam(search = "", hash = "") {
+  if (isPostMessageHash(hash)) return true;
+  if (!search || typeof search !== "string") return false;
+  const val = new URLSearchParams(search).get("pm");
+  return val === "1" || val === "true";
+}
+
+export function hasEmbedParam(search = "", hash = "") {
+  if (hash === "#embed-pm") return true;
+  if (!search || typeof search !== "string") return false;
+  const val = new URLSearchParams(search).get("embed");
+  return val === "1" || val === "true";
+}
+
 export function extractFilenameFromUrl(fileUrl) {
   if (!fileUrl || typeof fileUrl !== "string") return null;
   const trimmed = fileUrl.trim();
@@ -409,4 +427,151 @@ export function extractCamerasAndLights(mesh) {
   }
 
   return { gltfCameras, gltfLights, sceneHasLights, optimalExposure };
+}
+
+function escapeHtmlText(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+export function buildEmbeddedHtmlDocument({
+  encoded,
+  name = "",
+  title = "Scadify",
+  frameUrl,
+} = {}) {
+  const safeJson = (val) => JSON.stringify(val).replace(/</g, "\\u003c");
+  let targetOrigin = "*";
+  try {
+    const parsed = new URL(frameUrl);
+    if (parsed.origin && parsed.origin !== "null") {
+      targetOrigin = parsed.origin;
+    }
+  } catch {
+    targetOrigin = "*";
+  }
+
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>${escapeHtmlText(title)}</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #111;
+        color: #ddd;
+        font-family: system-ui, sans-serif;
+      }
+      #scadify-frame {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        border: none;
+        display: block;
+      }
+      #scadify-status {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        background: #161616;
+        color: #ccc;
+        font-size: 14px;
+        z-index: 10;
+        pointer-events: none;
+        transition: opacity 0.2s ease;
+      }
+      #scadify-status.hidden {
+        opacity: 0;
+        visibility: hidden;
+      }
+      #scadify-status-hint {
+        font-size: 12px;
+        color: #888;
+        max-width: min(460px, 90vw);
+        text-align: center;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="scadify-status">
+      <div>Loading ${escapeHtmlText(title)}...</div>
+      <div id="scadify-status-hint" style="display: none"></div>
+    </div>
+    <iframe
+      id="scadify-frame"
+      allow="fullscreen; autoplay"
+      allowfullscreen
+    ></iframe>
+    <script>
+      (function () {
+        var FRAME_URL = ${safeJson(frameUrl)};
+        var TARGET_ORIGIN = ${safeJson(targetOrigin)};
+        var PAYLOAD = {
+          type: "SCADIFY_LOAD_CONTENT",
+          encoded: ${safeJson(encoded)},
+          name: ${safeJson(name)},
+        };
+
+        var frame = document.getElementById("scadify-frame");
+        var statusEl = document.getElementById("scadify-status");
+        var hintEl = document.getElementById("scadify-status-hint");
+        var sent = false;
+
+        function sendPayload() {
+          if (!frame || !frame.contentWindow) return;
+          frame.contentWindow.postMessage(PAYLOAD, TARGET_ORIGIN);
+          sent = true;
+        }
+
+        function hideStatus() {
+          if (statusEl) statusEl.classList.add("hidden");
+        }
+
+        window.addEventListener("message", function (event) {
+          if (!frame || event.source !== frame.contentWindow) return;
+          var data = event.data;
+          if (!data || typeof data !== "object") return;
+          if (data.type === "SCADIFY_READY") {
+            sendPayload();
+          } else if (data.type === "SCADIFY_LOADED") {
+            hideStatus();
+          }
+        });
+
+        frame.addEventListener("load", function () {
+          setTimeout(function () {
+            if (!sent) sendPayload();
+          }, 150);
+        });
+
+        setTimeout(function () {
+          if (!sent && hintEl) {
+            hintEl.textContent =
+              "Waiting for " + TARGET_ORIGIN + " to respond...";
+            hintEl.style.display = "block";
+          }
+        }, 5000);
+
+        frame.src = FRAME_URL;
+      })();
+    </script>
+  </body>
+</html>
+`;
 }

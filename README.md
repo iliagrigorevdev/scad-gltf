@@ -35,7 +35,7 @@ Unlike standard OpenSCAD, this engine supports **PBR materials**, **hierarchical
 1. Open [Scadify](https://iliagrigorevdev.github.io/scad-gltf/).
 2. Write OpenSCAD code (or drag and drop a `.scad` or `.md` file onto the window).
 3. Inspect the live 3D viewport, toggle **Path Tracing** (drop custom `.hdr` maps if desired), or scrub animations.
-4. Export as **GLTF** (`.glb`), **3MF**, **SCAD**, **MD**, **Project ZIP**, **PNG**, **MP4/WebM**, or a compressed **Share** link.
+4. Export as **GLTF** (`.glb`), **3MF**, **SCAD**, **MD**, **HTML** (self-contained iframe wrapper), **Project ZIP**, **PNG**, **MP4/WebM**, or a compressed **Share** link.
 
 ### Key Capabilities
 

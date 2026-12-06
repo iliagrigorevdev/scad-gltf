@@ -114,6 +114,10 @@ const {
   setupMeshShadowsAndWireframe,
   applyDynamicBoundsToLights,
   extractCamerasAndLights,
+  isPostMessageHash,
+  hasPostMessageParam,
+  hasEmbedParam,
+  buildEmbeddedHtmlDocument,
 } = await import("../editor/src/shared.js");
 
 test("shared - padBase64 pads correctly", () => {
@@ -465,4 +469,71 @@ test("shared - fetchModelFromUrl fetches text content and rejects HTML or HTTP e
     () => fetchModelFromUrl("https://example.com/missing.scad"),
     /404/,
   );
+});
+
+test("shared - isPostMessageHash, hasPostMessageParam, and hasEmbedParam parse URL params and hashes", () => {
+  assert.strictEqual(isPostMessageHash("#pm"), true);
+  assert.strictEqual(isPostMessageHash("#embed-pm"), true);
+  assert.strictEqual(isPostMessageHash("#c123"), false);
+  assert.strictEqual(isPostMessageHash(""), false);
+
+  assert.strictEqual(hasPostMessageParam("?pm=1", ""), true);
+  assert.strictEqual(hasPostMessageParam("?pm=true", ""), true);
+  assert.strictEqual(hasPostMessageParam("", "#pm"), true);
+  assert.strictEqual(hasPostMessageParam("", "#embed-pm"), true);
+  assert.strictEqual(hasPostMessageParam("?embed=1", ""), false);
+
+  assert.strictEqual(hasEmbedParam("?embed=1", ""), true);
+  assert.strictEqual(hasEmbedParam("?embed=true", ""), true);
+  assert.strictEqual(hasEmbedParam("", "#embed-pm"), true);
+  assert.strictEqual(hasEmbedParam("", "#pm"), false);
+  assert.strictEqual(hasEmbedParam("?embed=0", ""), false);
+});
+
+test("shared - buildEmbeddedHtmlDocument embeds compressed payload, escapes HTML/script tags, and round-trips", async () => {
+  const mdProject = [
+    "### big_game/project.godot",
+    "```ini",
+    'config_version=5\nconfig/name="Big Game"',
+    "```",
+    "### big_game/main.scad",
+    "```openscad",
+    "cube([10, 10, 10]);",
+    "```",
+  ].join("\n");
+
+  const encoded = await encodeCode(mdProject);
+  const html = buildEmbeddedHtmlDocument({
+    encoded,
+    name: 'evil</script><script>alert("xss")</script>.md',
+    title: 'My <Game> & "Demo"',
+    frameUrl: "https://iliagrigorevdev.github.io/scad-gltf/?embed=1#embed-pm",
+  });
+
+  assert.ok(
+    html.includes("<title>My &lt;Game&gt; &amp; &quot;Demo&quot;</title>"),
+  );
+  assert.ok(html.includes("Loading My &lt;Game&gt; &amp; &quot;Demo&quot;..."));
+  assert.ok(!html.includes("evil</script>"));
+  assert.ok(html.includes("evil\\u003c/script>"));
+  assert.ok(
+    html.includes('var TARGET_ORIGIN = "https://iliagrigorevdev.github.io";'),
+  );
+  assert.ok(html.includes('id="scadify-frame"'));
+  assert.ok(html.includes("SCADIFY_READY"));
+  assert.ok(html.includes("SCADIFY_LOAD_CONTENT"));
+  assert.ok(html.includes("SCADIFY_LOADED"));
+
+  const encodedMatch = html.match(/encoded:\s*("[^"]+")/);
+  assert.ok(encodedMatch, "Embedded PAYLOAD should include encoded string");
+  const extractedEncoded = JSON.parse(encodedMatch[1]);
+  assert.strictEqual(await decodeCode(extractedEncoded), mdProject);
+
+  // Invalid frameUrl falls back to wildcard target origin
+  const invalidOriginHtml = buildEmbeddedHtmlDocument({
+    encoded: "ctest",
+    title: "Fallback",
+    frameUrl: "not-a-valid-url",
+  });
+  assert.ok(invalidOriginHtml.includes('var TARGET_ORIGIN = "*";'));
 });

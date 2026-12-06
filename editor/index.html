@@ -47,7 +47,7 @@
     <script>
       (function () {
         var v = new URLSearchParams(window.location.search).get("embed");
-        if (v === "1" || v === "true") {
+        if (v === "1" || v === "true" || window.location.hash === "#embed-pm") {
           document.documentElement.classList.add("embed-mode");
         }
       })();
@@ -378,6 +378,12 @@
               >
                 ⬇ MD
               </button>
+              <button
+                id="download-html-btn"
+                title="Download standalone HTML file with embedded content and Scadify iframe (respects Embed Share)"
+              >
+                ⬇ HTML
+              </button>
               <button id="download-scad-btn">⬇ SCAD</button>
               <button id="export-gltf-btn">⬇ GLTF</button>
               <button id="export-3mf-btn">⬇ 3MF</button>
@@ -390,7 +396,7 @@
                 Render</label
               >
               <label
-                title="Share a chromeless viewer/player link without UI controls (auto-starts Godot projects)"
+                title="Share a chromeless viewer/player link or HTML export without UI controls (auto-starts Godot projects)"
                 ><input type="checkbox" id="embed-share-cb" /> Embed
                 Share</label
               >
