@@ -85,7 +85,7 @@ const threeUrl = ${JSON.stringify(
   "data:text/javascript," + encodeURIComponent(mockThreeCode),
 )};
 export async function resolve(specifier, context, nextResolve) {
-  if (specifier === "three") {
+  if (specifier === "three" || specifier.startsWith("three/")) {
     return { shortCircuit: true, url: threeUrl };
   }
   return nextResolve(specifier, context);
