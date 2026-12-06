@@ -2832,7 +2832,7 @@ captureImageBtn.onclick = () => {
       isPathTracing: Boolean(
         pathTracingCb && pathTracingCb.checked && viewerCtx.pathTracer,
       ),
-      showGrid: showGridCb ? showGridCb.checked : true,
+      showGrid: !isEmbedMode && (showGridCb ? showGridCb.checked : true),
       sceneHasLights,
       useCustomLights: lightsCb ? lightsCb.checked : true,
       getBaseFilename: () => getScadExportBaseName(getEditorContent()),
@@ -3637,6 +3637,12 @@ function setEmbedMode(enabled) {
   if (appContainer) {
     appContainer.classList.toggle("embed-mode", isEmbedMode);
   }
+  if (isEmbedMode && showGridCb) {
+    showGridCb.checked = false;
+  }
+  if (typeof viewerCtx !== "undefined" && viewerCtx) {
+    syncMainEnvironmentVisibility();
+  }
   requestAnimationFrame(() => {
     window.dispatchEvent(new Event("resize"));
   });
@@ -4182,7 +4188,7 @@ function syncMainEnvironmentVisibility(forcePathTracing = null) {
       : Boolean(pathTracingCb && pathTracingCb.checked && viewerCtx.pathTracer);
   viewerCtx.syncEnvironmentVisibility({
     isPathTracing: isPT,
-    showGrid: showGridCb ? showGridCb.checked : true,
+    showGrid: !isEmbedMode && (showGridCb ? showGridCb.checked : true),
     sceneHasLights,
     useCustomLights: lightsCb ? lightsCb.checked : true,
   });
