@@ -64,7 +64,6 @@ const {
   scene,
   camera,
   renderer,
-  composer,
   renderPass,
   controls,
   dirLight,
@@ -156,7 +155,7 @@ function animate() {
     useCustomLights: lightsCb ? lightsCb.checked : true,
   });
 
-  composer.render();
+  viewerCtx.render();
 
   if (captureNextFrame) {
     captureNextFrame = false;

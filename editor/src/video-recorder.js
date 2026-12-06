@@ -47,16 +47,16 @@ export function startAnimationVideoRecording({
     return null;
   }
 
-  const { renderer, composer, pathTracer, scene } = viewerCtx;
+  const { renderer, pathTracer, scene } = viewerCtx;
   const targetW = 512;
   const targetH = 512;
+  const prevMaxSamples = pathTracer ? pathTracer.maxSamples : 0;
 
   currentAction.time = 0;
   if (mixer) mixer.update(0);
 
   updateCameraAspect(activeCamera, targetW, targetH);
   renderer.setSize(targetW, targetH, false);
-  composer.setSize(targetW, targetH);
   if (isPathTracing && pathTracer) {
     pathTracer.updateCamera();
   }
@@ -75,10 +75,12 @@ export function startAnimationVideoRecording({
   let stopRequested = false;
 
   const restoreViewport = () => {
+    if (pathTracer) {
+      pathTracer.maxSamples = prevMaxSamples;
+    }
     viewerCtx.resize(viewerEl.clientWidth, viewerEl.clientHeight, activeCamera);
     if (isPathTracing && pathTracer) {
-      pathTracer.setScene(scene, activeCamera);
-      pathTracer.updateCamera();
+      viewerCtx.setPathTracerScene(activeCamera);
     }
   };
 
@@ -162,6 +164,7 @@ export function startAnimationVideoRecording({
 
     if (isPathTracing && pathTracer) {
       viewerCtx.syncEnvironmentVisibility({ isPathTracing: true });
+      pathTracer.maxSamples = ptSamplesTarget;
       pathTracer.setScene(scene, activeCamera);
 
       const waitForSamples = () => {
@@ -170,17 +173,9 @@ export function startAnimationVideoRecording({
           return;
         }
 
-        let samplesThisFrame = 0;
-        const maxSamplesPerFrame = 5;
-        while (
-          pathTracer.samples < ptSamplesTarget &&
-          samplesThisFrame < maxSamplesPerFrame
-        ) {
-          pathTracer.renderSample();
-          samplesThisFrame++;
-        }
+        pathTracer.renderSample();
 
-        if (pathTracer.samples >= ptSamplesTarget) {
+        if (pathTracer.complete) {
           captureFrameCanvas();
           currentFrame++;
           setTimeout(renderNextFrame, 0);
@@ -196,14 +191,21 @@ export function startAnimationVideoRecording({
         sceneHasLights,
         useCustomLights,
       });
-      composer.render();
+      viewerCtx.render();
       captureFrameCanvas();
       currentFrame++;
       setTimeout(renderNextFrame, 0);
     }
   };
 
-  renderNextFrame();
+  Promise.resolve(viewerCtx.ready).then(() => {
+    if (!stopRequested) {
+      renderNextFrame();
+    } else {
+      restoreViewport();
+      if (onFinished) onFinished();
+    }
+  });
 
   return {
     stop() {

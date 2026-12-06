@@ -1,12 +1,10 @@
-import * as THREE from "three";
+import * as THREE from "three/webgpu";
+import { pass } from "three/tsl";
+import { bloom } from "three/examples/jsm/tsl/display/BloomNode.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { HDRLoader } from "three/examples/jsm/loaders/HDRLoader.js";
-import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
-import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
-import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
-import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { updateCameraAspect, setupMeshShadowsAndWireframe } from "./shared.js";
 
 export function disposeThreeObject(obj) {
@@ -90,43 +88,27 @@ export function createViewerContext({
   );
   camera.position.set(50, 50, -50);
 
-  const renderer = new THREE.WebGLRenderer({
+  const renderer = new THREE.WebGPURenderer({
     antialias: true,
     preserveDrawingBuffer,
+    trackTimestamp: Boolean(PathTracerClass),
   });
   renderer.setSize(initialW, initialH);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   if (containerEl) {
     containerEl.appendChild(renderer.domElement);
   }
 
-  const composer = new EffectComposer(renderer);
-  const renderPass = new RenderPass(scene, camera);
-  composer.addPass(renderPass);
-
-  const bloomPass = new UnrealBloomPass(
-    new THREE.Vector2(initialW, initialH),
-    0.1,
-    0.1,
-    2.0,
-  );
-  bloomPass.enabled = false;
-  composer.addPass(bloomPass);
-
-  const outputPass = new OutputPass();
-  composer.addPass(outputPass);
-
-  const pathTracer = PathTracerClass ? new PathTracerClass(renderer) : null;
-  if (pathTracer) {
-    pathTracer.bounces = 10;
-    pathTracer.transmissiveBounces = 10;
-    pathTracer.multipleImportanceSampling = true;
-    pathTracer.filterGlossyFactor = 0.2;
-  }
+  const renderPipeline = new THREE.RenderPipeline(renderer);
+  const renderPass = pass(scene, camera);
+  const scenePassColor = renderPass.getTextureNode("output");
+  const bloomPass = bloom(scenePassColor, 0.1, 0.1, 2.0);
+  let bloomEnabled = false;
+  renderPipeline.outputNode = scenePassColor;
 
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
@@ -136,11 +118,6 @@ export function createViewerContext({
     controls.addEventListener("change", onControlsChange);
   }
 
-  const pmremGenerator = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmremGenerator.fromScene(
-    new RoomEnvironment(),
-    0.04,
-  ).texture;
   scene.environmentIntensity = 0.8;
 
   const lightGroup = new THREE.Group();
@@ -179,12 +156,44 @@ export function createViewerContext({
   scene.add(axesHelper);
 
   let environmentTexture = null;
+  let hdrLoaded = false;
+  let isInitialized = false;
+  let pathTracer = null;
+  let pathTracerScenePending = null;
+
+  const ready = renderer.init().then(() => {
+    isInitialized = true;
+
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    if (!hdrLoaded) {
+      scene.environment = pmremGenerator.fromScene(
+        new RoomEnvironment(),
+        0.04,
+      ).texture;
+    }
+    pmremGenerator.dispose();
+
+    if (PathTracerClass && renderer.backend?.isWebGPUBackend) {
+      pathTracer = new PathTracerClass(renderer);
+      pathTracer.maxBounces = 10;
+      pathTracer.maxTransparentBounces = 10;
+      pathTracer.multipleImportanceSampling = true;
+      pathTracer.filterGlossyFactor = 0.2;
+      ctx.pathTracer = pathTracer;
+
+      if (pathTracerScenePending) {
+        const { targetScene, targetCamera } = pathTracerScenePending;
+        pathTracerScenePending = null;
+        pathTracer.setScene(targetScene, targetCamera);
+      }
+    }
+  });
 
   const ctx = {
     scene,
     camera,
     renderer,
-    composer,
+    renderPipeline,
     renderPass,
     bloomPass,
     controls,
@@ -195,17 +204,49 @@ export function createViewerContext({
     gridHelper,
     axesHelper,
     pathTracer,
+    ready,
+    isReady: () => isInitialized,
     getEnvironmentTexture: () => environmentTexture,
+    render() {
+      if (!isInitialized) return;
+      renderPipeline.render();
+    },
+    setPathTracerScene(targetCamera) {
+      const cam = targetCamera || camera;
+      if (!isInitialized) {
+        pathTracerScenePending = { targetScene: scene, targetCamera: cam };
+        return;
+      }
+      if (pathTracer) {
+        pathTracer.setScene(scene, cam);
+      }
+    },
+    updatePathTracerCamera() {
+      if (isInitialized && pathTracer) {
+        pathTracer.updateCamera();
+      }
+    },
+    renderPathTracerSample() {
+      if (isInitialized && pathTracer) {
+        pathTracer.renderSample();
+      }
+    },
     resize(w, h, activeCamera) {
       updateCameraAspect(activeCamera || camera, w, h);
       renderer.setSize(w, h);
-      composer.setSize(w, h);
-      if (pathTracer) {
+      if (isInitialized && pathTracer) {
         pathTracer.updateCamera();
       }
     },
     applyBloom(enabled, isWireframe) {
-      bloomPass.enabled = Boolean(enabled) && !Boolean(isWireframe);
+      const shouldEnable = Boolean(enabled) && !Boolean(isWireframe);
+      if (shouldEnable !== bloomEnabled) {
+        bloomEnabled = shouldEnable;
+        renderPipeline.outputNode = bloomEnabled
+          ? scenePassColor.add(bloomPass)
+          : scenePassColor;
+        renderPipeline.needsUpdate = true;
+      }
     },
     applyPathTracingBackground(isPathTracing) {
       if (isPathTracing) {
@@ -237,6 +278,7 @@ export function createViewerContext({
         url,
         (texture) => {
           texture.mapping = THREE.EquirectangularReflectionMapping;
+          hdrLoaded = true;
           scene.environment = texture;
           environmentTexture = texture;
           if (onSuccess) onSuccess(texture, ctx);

@@ -1,7 +1,7 @@
 import wasmUrl from "scad-gltf-core/openscad.wasm?url";
 import { convertScadToGltf, convertScadTo3MF } from "scad-gltf-core/convert";
 import * as THREE from "three";
-import { WebGLPathTracer } from "three-gpu-pathtracer";
+import { WebGPUPathTracer } from "three-gpu-pathtracer/webgpu";
 import {
   PROMPT_UI_HTML,
   setupPromptToggles,
@@ -2008,10 +2008,14 @@ async function captureActiveViewportDataUrl() {
   if (!currentMesh || !renderer || !renderer.domElement) {
     return null;
   }
-  const isPT = Boolean(pathTracingCb && pathTracingCb.checked);
-  if (!isPT && composer) {
+  const isPT = Boolean(
+    pathTracingCb && pathTracingCb.checked && viewerCtx.pathTracer,
+  );
+  if (isPT) {
+    viewerCtx.renderPathTracerSample();
+  } else {
     syncMainEnvironmentVisibility(false);
-    composer.render();
+    viewerCtx.render();
   }
   return resizeCanvasToPngDataUrl(renderer.domElement, 1024);
 }
@@ -2813,7 +2817,9 @@ captureImageBtn.onclick = () => {
       viewerEl,
       mixer,
       currentAction,
-      isPathTracing: Boolean(pathTracingCb && pathTracingCb.checked),
+      isPathTracing: Boolean(
+        pathTracingCb && pathTracingCb.checked && viewerCtx.pathTracer,
+      ),
       showGrid: showGridCb ? showGridCb.checked : true,
       sceneHasLights,
       useCustomLights: lightsCb ? lightsCb.checked : true,
@@ -3657,12 +3663,12 @@ window.addEventListener("drop", async (e) => {
       viewerCtx.loadHdrFromUrl(
         url,
         () => {
-          viewerCtx.applyPathTracingBackground(
-            Boolean(pathTracingCb && pathTracingCb.checked),
+          const isPT = Boolean(
+            pathTracingCb && pathTracingCb.checked && viewerCtx.pathTracer,
           );
-          if (pathTracer) {
-            pathTracer.setScene(scene, activeCamera);
-            pathTracer.updateCamera();
+          viewerCtx.applyPathTracingBackground(isPT);
+          if (isPT) {
+            viewerCtx.setPathTracerScene(activeCamera);
           }
           URL.revokeObjectURL(url);
         },
@@ -4034,7 +4040,7 @@ function syncMainEnvironmentVisibility(forcePathTracing = null) {
   const isPT =
     forcePathTracing !== null
       ? forcePathTracing
-      : Boolean(pathTracingCb && pathTracingCb.checked);
+      : Boolean(pathTracingCb && pathTracingCb.checked && viewerCtx.pathTracer);
   viewerCtx.syncEnvironmentVisibility({
     isPathTracing: isPT,
     showGrid: showGridCb ? showGridCb.checked : true,
@@ -4046,18 +4052,21 @@ function syncMainEnvironmentVisibility(forcePathTracing = null) {
 const viewerCtx = createViewerContext({
   containerEl: viewerEl,
   preserveDrawingBuffer: true,
-  PathTracerClass: WebGLPathTracer,
+  PathTracerClass: WebGPUPathTracer,
   onControlsChange: () => {
-    if (viewerCtx?.pathTracer) viewerCtx.pathTracer.updateCamera();
+    if (pathTracingCb && pathTracingCb.checked) {
+      viewerCtx.updatePathTracerCamera();
+    }
   },
   onHdrLoaded: (_texture, ctx) => {
     if (isGodotPlaying) return;
-    const isPT = Boolean(pathTracingCb && pathTracingCb.checked);
+    const isPT = Boolean(
+      pathTracingCb && pathTracingCb.checked && ctx.pathTracer,
+    );
     syncMainEnvironmentVisibility(isPT);
     ctx.applyPathTracingBackground(isPT);
-    if (ctx.pathTracer) {
-      ctx.pathTracer.setScene(ctx.scene, activeCamera);
-      ctx.pathTracer.updateCamera();
+    if (isPT) {
+      ctx.setPathTracerScene(activeCamera);
     }
   },
 });
@@ -4066,14 +4075,12 @@ const {
   scene,
   camera,
   renderer,
-  composer,
   renderPass,
   controls,
   dirLight,
   floor,
   gridHelper,
   axesHelper,
-  pathTracer,
 } = viewerCtx;
 
 activeCamera = camera;
@@ -4088,22 +4095,28 @@ const animController = createAnimationController({
   animTimelineCb,
   onPlayStateChange: () => updateCaptureButtonState(),
   onScrub: () => {
-    if (pathTracingCb && pathTracingCb.checked && pathTracer) {
+    if (pathTracingCb && pathTracingCb.checked && viewerCtx.pathTracer) {
       syncMainEnvironmentVisibility(true);
-      pathTracer.setScene(scene, activeCamera);
-      pathTracer.updateCamera();
+      viewerCtx.setPathTracerScene(activeCamera);
     }
   },
 });
 
 if (pathTracingCb) {
-  pathTracingCb.addEventListener("change", () => {
+  pathTracingCb.addEventListener("change", async () => {
+    await viewerCtx.ready;
+    if (pathTracingCb.checked && !viewerCtx.pathTracer) {
+      pathTracingCb.checked = false;
+      alert(
+        "WebGPU is not supported in this browser. Path Tracing requires WebGPU.",
+      );
+      return;
+    }
     const isPT = pathTracingCb.checked;
     syncMainEnvironmentVisibility(isPT);
     viewerCtx.applyPathTracingBackground(isPT);
-    if (isPT && pathTracer) {
-      pathTracer.setScene(scene, activeCamera);
-      pathTracer.updateCamera();
+    if (isPT) {
+      viewerCtx.setPathTracerScene(activeCamera);
     }
   });
 }
@@ -4124,7 +4137,9 @@ bindViewerControls({
     viewerCtx.applyBloom(isBloom, isWireframe);
   },
   onLightsChange: (useLights) => {
-    const isPT = Boolean(pathTracingCb && pathTracingCb.checked);
+    const isPT = Boolean(
+      pathTracingCb && pathTracingCb.checked && viewerCtx.pathTracer,
+    );
     gltfLights.forEach((l) => (l.visible = useLights));
     scene.environmentIntensity = sceneHasLights && useLights ? 0.0 : 0.8;
     renderer.toneMappingExposure =
@@ -4132,9 +4147,8 @@ bindViewerControls({
 
     syncMainEnvironmentVisibility(isPT);
 
-    if (isPT && pathTracer) {
-      pathTracer.setScene(scene, activeCamera);
-      pathTracer.updateCamera();
+    if (isPT) {
+      viewerCtx.setPathTracerScene(activeCamera);
     }
   },
   onCameraChange: (val) => {
@@ -4152,9 +4166,8 @@ bindViewerControls({
     );
     renderPass.camera = activeCamera;
 
-    if (pathTracingCb && pathTracingCb.checked && pathTracer) {
-      pathTracer.setScene(scene, activeCamera);
-      pathTracer.updateCamera();
+    if (pathTracingCb && pathTracingCb.checked && viewerCtx.pathTracer) {
+      viewerCtx.setPathTracerScene(activeCamera);
     }
   },
   onScreenshot: () => {
@@ -4181,10 +4194,9 @@ async function rebuildSceneFromGLTF(gltfData) {
   let oldBox = null;
   if (currentMesh) {
     animController.resetToZero();
-    if (pathTracingCb && pathTracingCb.checked && pathTracer) {
+    if (pathTracingCb && pathTracingCb.checked && viewerCtx.pathTracer) {
       syncMainEnvironmentVisibility(true);
-      pathTracer.setScene(scene, activeCamera);
-      pathTracer.updateCamera();
+      viewerCtx.setPathTracerScene(activeCamera);
     }
     currentMesh.updateMatrixWorld(true);
     oldBox = computeModelBounds(currentMesh, currentAnimations);
@@ -4262,9 +4274,8 @@ async function rebuildSceneFromGLTF(gltfData) {
     }
 
     syncMainEnvironmentVisibility();
-    if (pathTracer) {
-      pathTracer.setScene(scene, activeCamera);
-      pathTracer.updateCamera();
+    if (pathTracingCb && pathTracingCb.checked && viewerCtx.pathTracer) {
+      viewerCtx.setPathTracerScene(activeCamera);
     }
   }
 }
@@ -4289,9 +4300,8 @@ function fitCamera() {
   applyDynamicBoundsToLights(currentMesh, maxDim * 1.5);
   syncMainEnvironmentVisibility();
 
-  if (pathTracer) {
-    pathTracer.setScene(scene, activeCamera);
-    pathTracer.updateCamera();
+  if (pathTracingCb && pathTracingCb.checked && viewerCtx.pathTracer) {
+    viewerCtx.setPathTracerScene(activeCamera);
   }
 }
 
@@ -4322,7 +4332,9 @@ function animate() {
   const delta = (now - lastTime) / 1000;
   lastTime = now;
 
-  const isPT = Boolean(pathTracingCb && pathTracingCb.checked);
+  const isPT = Boolean(
+    pathTracingCb && pathTracingCb.checked && viewerCtx.pathTracer,
+  );
   const isRecording = Boolean(activeVideoRecorder);
   animController.update(delta, { pausePlayback: isPT || isRecording });
 
@@ -4330,11 +4342,11 @@ function animate() {
   syncMainEnvironmentVisibility(isPT);
 
   if (isPT) {
-    if (pathTracer && !isRecording) {
-      pathTracer.renderSample();
+    if (!isRecording) {
+      viewerCtx.renderPathTracerSample();
     }
   } else if (!isRecording) {
-    composer.render();
+    viewerCtx.render();
   }
 
   if (captureNextFrame) {

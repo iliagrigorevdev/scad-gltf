@@ -15,7 +15,7 @@
     "jszip": "^3.10.2",
     "scad-gltf-core": "file:../core",
     "three": "^0.187.0",
-    "three-gpu-pathtracer": "^0.0.28"
+    "three-gpu-pathtracer": "^0.0.30"
   },
   "devDependencies": {
     "vite": "^8.4.1",
