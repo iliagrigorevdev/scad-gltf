@@ -1,4 +1,4 @@
-import * as THREE from "three";
+import * as THREE from "three/webgpu";
 import { extractScadDependencies } from "scad-gltf-core/utils";
 
 export function updateCameraAspect(cam, w, h) {

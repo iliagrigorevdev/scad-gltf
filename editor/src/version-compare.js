@@ -1,4 +1,4 @@
-import * as THREE from "three";
+import * as THREE from "three/webgpu";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { disposeThreeObject, parseGlbBuffer } from "./viewer-core.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
@@ -391,6 +391,8 @@ export async function openVersionCompareModal({
 
   // 3D state (lazily initialized on first 3D tab open)
   let threeInitialized = false;
+  let threeReady = false;
+  let threeDisposed = false;
   let threeRenderer = null;
   let threeCamera = null;
   let threeControls = null;
@@ -695,23 +697,22 @@ export async function openVersionCompareModal({
   function initThreeIfNeeded() {
     if (threeInitialized) return;
     threeInitialized = true;
+    threeDisposed = false;
+    threeReady = false;
 
     const w = threeViewportEl.clientWidth || 600;
     const h = threeViewportEl.clientHeight || 400;
 
-    threeRenderer = new THREE.WebGLRenderer({ antialias: true });
+    threeRenderer = new THREE.WebGPURenderer({ antialias: true });
     threeRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     threeRenderer.toneMapping = THREE.ACESFilmicToneMapping;
     threeRenderer.toneMappingExposure = 1.0;
     threeRenderer.setSize(w, h);
     threeViewportEl.prepend(threeRenderer.domElement);
 
-    threePmrem = new THREE.PMREMGenerator(threeRenderer);
-    threeEnvTex = threePmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-
-    threeSceneObjA = createCompareScene(threeEnvTex);
-    threeSceneObjB = createCompareScene(threeEnvTex);
-    threeSceneObjOverlay = createCompareScene(threeEnvTex);
+    threeSceneObjA = createCompareScene(null);
+    threeSceneObjB = createCompareScene(null);
+    threeSceneObjOverlay = createCompareScene(null);
 
     threeCamera = new THREE.PerspectiveCamera(60, w / 2 / h, 0.1, 2000);
     threeCamera.position.set(50, 50, -50);
@@ -724,9 +725,35 @@ export async function openVersionCompareModal({
     resizeObserver.observe(threeViewportEl);
     resizeThreeRenderer();
 
+    threeRenderer
+      .init()
+      .then(() => {
+        if (threeDisposed || !threeRenderer) return;
+        threeReady = true;
+
+        threePmrem = new THREE.PMREMGenerator(threeRenderer);
+        threeEnvTex = threePmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+        threePmrem.dispose();
+        threePmrem = null;
+
+        for (const sObj of [
+          threeSceneObjA,
+          threeSceneObjB,
+          threeSceneObjOverlay,
+        ]) {
+          if (sObj) {
+            sObj.scene.environment = threeEnvTex;
+            sObj.scene.environmentIntensity = 0.85;
+          }
+        }
+      })
+      .catch((err) => {
+        console.warn("3D compare WebGPU renderer init failed:", err);
+      });
+
     const loop = () => {
       animFrameId = requestAnimationFrame(loop);
-      if (activeTab !== "3d" || !threeRenderer) return;
+      if (activeTab !== "3d" || !threeRenderer || !threeReady) return;
       threeControls.update();
 
       const vw = threeViewportEl.clientWidth || 1;
@@ -734,19 +761,24 @@ export async function openVersionCompareModal({
       if (threeModeSelect.value === "overlay") {
         threeRenderer.setScissorTest(false);
         threeRenderer.setViewport(0, 0, vw, vh);
+        threeRenderer.autoClear = true;
         threeRenderer.render(threeSceneObjOverlay.scene, threeCamera);
       } else {
         const halfW = Math.floor(vw / 2);
         threeRenderer.setScissorTest(true);
 
+        threeRenderer.autoClear = true;
         threeRenderer.setViewport(0, 0, halfW, vh);
         threeRenderer.setScissor(0, 0, halfW, vh);
         threeRenderer.render(threeSceneObjA.scene, threeCamera);
 
+        threeRenderer.autoClear = false;
+        threeRenderer.clearDepth();
         threeRenderer.setViewport(halfW, 0, vw - halfW, vh);
         threeRenderer.setScissor(halfW, 0, vw - halfW, vh);
         threeRenderer.render(threeSceneObjB.scene, threeCamera);
 
+        threeRenderer.autoClear = true;
         threeRenderer.setScissorTest(false);
       }
     };
@@ -893,6 +925,8 @@ export async function openVersionCompareModal({
 
   function closeModal() {
     renderToken++;
+    threeDisposed = true;
+    threeReady = false;
     document.removeEventListener("keydown", onKeyDown);
     if (animFrameId !== null) {
       cancelAnimationFrame(animFrameId);

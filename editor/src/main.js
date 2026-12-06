@@ -1,6 +1,6 @@
 import wasmUrl from "scad-gltf-core/openscad.wasm?url";
 import { convertScadToGltf, convertScadTo3MF } from "scad-gltf-core/convert";
-import * as THREE from "three";
+import * as THREE from "three/webgpu";
 import { WebGPUPathTracer } from "three-gpu-pathtracer/webgpu";
 import {
   PROMPT_UI_HTML,
