@@ -340,14 +340,6 @@
                 🖥 Run Godot
               </button>
               <button
-                id="download-godot-zip-btn"
-                class="godot-btn"
-                style="display: none"
-                title="Download ready-to-deploy Godot Web export (.zip)"
-              >
-                ⬇ Web ZIP
-              </button>
-              <button
                 id="run-rust-btn"
                 class="primary rust-btn"
                 style="display: none"
@@ -363,30 +355,86 @@
               >
                 🎮 Run UE
               </button>
-              <button
-                id="download-project-zip-btn"
-                style="display: none"
-                title="Download project files (.zip) with cached .glb models"
-              >
-                ⬇ Project ZIP
-              </button>
               <button id="load-scad-btn">📁 Load</button>
-              <button
-                id="download-md-btn"
-                style="display: none"
-                title="Download full Markdown (.md) document"
-              >
-                ⬇ MD
-              </button>
-              <button
-                id="download-html-btn"
-                title="Download standalone HTML file with embedded content and Scadify iframe (respects Embed Share)"
-              >
-                ⬇ HTML
-              </button>
-              <button id="download-scad-btn">⬇ SCAD</button>
-              <button id="export-gltf-btn">⬇ GLTF</button>
-              <button id="export-3mf-btn">⬇ 3MF</button>
+              <div class="download-dropdown" id="download-dropdown">
+                <button
+                  id="download-menu-btn"
+                  type="button"
+                  aria-haspopup="true"
+                  aria-expanded="false"
+                  title="Download / Export options"
+                >
+                  ⬇ Export ▾
+                </button>
+                <div
+                  id="download-menu"
+                  class="download-menu"
+                  role="menu"
+                  style="display: none"
+                >
+                  <div class="download-menu-group" id="download-group-source">
+                    <div class="download-menu-label">Source &amp; Share</div>
+                    <button
+                      id="download-scad-btn"
+                      type="button"
+                      role="menuitem"
+                    >
+                      ⬇ SCAD (.scad)
+                    </button>
+                    <button
+                      id="download-md-btn"
+                      type="button"
+                      role="menuitem"
+                      style="display: none"
+                    >
+                      ⬇ Markdown (.md)
+                    </button>
+                    <button
+                      id="download-html-btn"
+                      type="button"
+                      role="menuitem"
+                      title="Download standalone HTML file with embedded content and Scadify iframe (respects Embed Share)"
+                    >
+                      ⬇ Standalone HTML (.html)
+                    </button>
+                  </div>
+                  <div class="download-menu-group" id="download-group-3d">
+                    <div class="download-menu-label">3D Model</div>
+                    <button id="export-gltf-btn" type="button" role="menuitem">
+                      ⬇ GLTF / GLB (.glb)
+                    </button>
+                    <button id="export-3mf-btn" type="button" role="menuitem">
+                      ⬇ 3MF (.3mf)
+                    </button>
+                  </div>
+                  <div
+                    class="download-menu-group"
+                    id="download-group-project"
+                    style="display: none"
+                  >
+                    <div class="download-menu-label">Project Bundle</div>
+                    <button
+                      id="download-project-zip-btn"
+                      type="button"
+                      role="menuitem"
+                      style="display: none"
+                      title="Download project files (.zip) with cached .glb models"
+                    >
+                      ⬇ Project ZIP (.zip)
+                    </button>
+                    <button
+                      id="download-godot-zip-btn"
+                      type="button"
+                      role="menuitem"
+                      class="godot-menu-item"
+                      style="display: none"
+                      title="Download ready-to-deploy Godot Web export (.zip)"
+                    >
+                      ⬇ Godot Web ZIP (.zip)
+                    </button>
+                  </div>
+                </div>
+              </div>
               <button id="capture-image-btn">📷 Image</button>
               <button id="share-btn">🔗 Share</button>
             </div>

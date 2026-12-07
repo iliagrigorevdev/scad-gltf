@@ -138,6 +138,14 @@ const downloadMdBtn = document.getElementById("download-md-btn");
 const downloadHtmlBtn = document.getElementById("download-html-btn");
 const exportGltfBtn = document.getElementById("export-gltf-btn");
 const export3mfBtn = document.getElementById("export-3mf-btn");
+const downloadMenuBtn = document.getElementById("download-menu-btn");
+const downloadMenuEl = document.getElementById("download-menu");
+const downloadGroupSourceEl = document.getElementById("download-group-source");
+const downloadGroup3dEl = document.getElementById("download-group-3d");
+const downloadGroupProjectEl = document.getElementById(
+  "download-group-project",
+);
+const leftPanelEl = document.getElementById("left-panel");
 const captureImageBtn = document.getElementById("capture-image-btn");
 const shareBtn = document.getElementById("share-btn");
 const autoRenderCb = document.getElementById("auto-render-cb");
@@ -1283,6 +1291,7 @@ function syncMdFilesUi(code) {
     downloadProjectZipBtn.style.display = parsedProject ? "flex" : "none";
     downloadProjectZipBtn.classList.toggle("godot-btn", ctx.isGodot);
   }
+  syncDownloadMenuGroups();
   updateEditorHighlights();
   return ctx;
 }
@@ -2507,6 +2516,7 @@ async function compileAndRender(scadCode) {
     if (downloadGodotZipBtn) {
       downloadGodotZipBtn.style.display = "flex";
     }
+    syncDownloadMenuGroups();
 
     applyDerivedModelName(
       `${godotProject.projectName}.md`,
@@ -2526,6 +2536,7 @@ async function compileAndRender(scadCode) {
     isGodotProject = false;
     if (playGodotBtn) playGodotBtn.style.display = "none";
     if (downloadGodotZipBtn) downloadGodotZipBtn.style.display = "none";
+    syncDownloadMenuGroups();
     if (isGodotPlaying) stopGodotPlayer({ skipCompile: true });
   }
 
@@ -2710,6 +2721,129 @@ loadScadBtn.onclick = () => {
   input.click();
 };
 
+const DOWNLOAD_MENU_DEFAULT_LABEL = "⬇ Export ▾";
+
+function isDownloadMenuOpen() {
+  return Boolean(downloadMenuEl && downloadMenuEl.style.display !== "none");
+}
+
+function positionDownloadMenu() {
+  if (!downloadMenuBtn || !downloadMenuEl) return;
+  const rect = downloadMenuBtn.getBoundingClientRect();
+  const menuRect = downloadMenuEl.getBoundingClientRect();
+  const pad = 8;
+
+  let left = rect.left;
+  if (left + menuRect.width > window.innerWidth - pad) {
+    left = Math.max(pad, rect.right - menuRect.width);
+  }
+  if (left < pad) left = pad;
+
+  const spaceBelow = window.innerHeight - rect.bottom - pad;
+  const spaceAbove = rect.top - pad;
+  let top;
+  if (spaceBelow >= menuRect.height || spaceBelow >= spaceAbove) {
+    top = Math.min(rect.bottom + 4, window.innerHeight - menuRect.height - pad);
+  } else {
+    top = Math.max(pad, rect.top - menuRect.height - 4);
+  }
+
+  downloadMenuEl.style.left = `${Math.round(left)}px`;
+  downloadMenuEl.style.top = `${Math.round(top)}px`;
+}
+
+function syncDownloadMenuGroups() {
+  const isBtnVisible = (el) => Boolean(el && el.style.display !== "none");
+  if (downloadGroupSourceEl) {
+    const anySource =
+      isBtnVisible(downloadScadBtn) ||
+      isBtnVisible(downloadMdBtn) ||
+      isBtnVisible(downloadHtmlBtn);
+    downloadGroupSourceEl.style.display = anySource ? "flex" : "none";
+  }
+  if (downloadGroup3dEl) {
+    const anyModel = isBtnVisible(exportGltfBtn) || isBtnVisible(export3mfBtn);
+    downloadGroup3dEl.style.display = anyModel ? "flex" : "none";
+  }
+  if (downloadGroupProjectEl) {
+    const anyProject =
+      isBtnVisible(downloadProjectZipBtn) || isBtnVisible(downloadGodotZipBtn);
+    downloadGroupProjectEl.style.display = anyProject ? "flex" : "none";
+  }
+}
+
+function setDownloadMenuOpen(open) {
+  if (!downloadMenuEl || !downloadMenuBtn) return;
+  const shouldOpen = Boolean(open);
+  if (shouldOpen) {
+    syncDownloadMenuGroups();
+    downloadMenuEl.style.display = "flex";
+    positionDownloadMenu();
+  } else {
+    downloadMenuEl.style.display = "none";
+  }
+  downloadMenuBtn.setAttribute("aria-expanded", String(shouldOpen));
+  downloadMenuBtn.classList.toggle("is-open", shouldOpen);
+  if (!downloadMenuBtn.disabled) {
+    downloadMenuBtn.innerText = shouldOpen
+      ? "⬇ Export ▴"
+      : DOWNLOAD_MENU_DEFAULT_LABEL;
+  }
+}
+
+function setDownloadMenuBusy(label) {
+  if (!downloadMenuBtn) return;
+  downloadMenuBtn.disabled = true;
+  downloadMenuBtn.innerText = label;
+}
+
+function clearDownloadMenuBusy() {
+  if (!downloadMenuBtn) return;
+  downloadMenuBtn.disabled = false;
+  downloadMenuBtn.innerText = isDownloadMenuOpen()
+    ? "⬇ Export ▴"
+    : DOWNLOAD_MENU_DEFAULT_LABEL;
+}
+
+if (downloadMenuBtn && downloadMenuEl) {
+  downloadMenuBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    setDownloadMenuOpen(!isDownloadMenuOpen());
+  });
+  downloadMenuEl.addEventListener("click", (e) => {
+    const item = e.target.closest('button[role="menuitem"]');
+    if (item && !item.disabled) {
+      setDownloadMenuOpen(false);
+    }
+  });
+  document.addEventListener("click", (e) => {
+    if (
+      isDownloadMenuOpen() &&
+      !downloadMenuEl.contains(e.target) &&
+      !downloadMenuBtn.contains(e.target)
+    ) {
+      setDownloadMenuOpen(false);
+    }
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && isDownloadMenuOpen()) {
+      setDownloadMenuOpen(false);
+    }
+  });
+  window.addEventListener("resize", () => {
+    if (isDownloadMenuOpen()) {
+      positionDownloadMenu();
+    }
+  });
+  if (leftPanelEl) {
+    leftPanelEl.addEventListener("scroll", () => {
+      if (isDownloadMenuOpen()) {
+        setDownloadMenuOpen(false);
+      }
+    });
+  }
+}
+
 downloadScadBtn.onclick = () => {
   const codeToSave = getEditorContent();
   const active = getActiveScadTarget(codeToSave);
@@ -2757,6 +2891,7 @@ export3mfBtn.onclick = async () => {
   const originalText = export3mfBtn.innerText;
   export3mfBtn.innerText = "⏳ Exporting...";
   export3mfBtn.disabled = true;
+  setDownloadMenuBusy("⏳ 3MF...");
 
   let entryCode = scadCode;
   let extractedAdditionalFiles = {};
@@ -2806,6 +2941,7 @@ export3mfBtn.onclick = async () => {
   } finally {
     export3mfBtn.innerText = originalText;
     export3mfBtn.disabled = false;
+    clearDownloadMenuBusy();
   }
 };
 
@@ -2929,6 +3065,7 @@ if (downloadHtmlBtn) {
     const originalText = downloadHtmlBtn.innerText;
     downloadHtmlBtn.innerText = "⏳ Preparing...";
     downloadHtmlBtn.disabled = true;
+    setDownloadMenuBusy("⏳ HTML...");
 
     try {
       const finalCodeToEncode = await buildShareableContent();
@@ -2968,6 +3105,7 @@ if (downloadHtmlBtn) {
     } finally {
       downloadHtmlBtn.innerText = originalText;
       downloadHtmlBtn.disabled = false;
+      clearDownloadMenuBusy();
     }
   };
 }
@@ -3072,6 +3210,7 @@ function setScadViewerUiVisible(visible) {
   if (renderBtn) renderBtn.style.display = visible ? "" : "none";
   if (exportGltfBtn) exportGltfBtn.style.display = visible ? "" : "none";
   if (export3mfBtn) export3mfBtn.style.display = visible ? "" : "none";
+  syncDownloadMenuGroups();
   if (captureImageBtn) captureImageBtn.style.display = visible ? "" : "none";
   if (autoRenderCb?.parentElement) {
     autoRenderCb.parentElement.style.display = visible ? "" : "none";
@@ -3270,6 +3409,7 @@ if (downloadGodotZipBtn) {
     const originalText = downloadGodotZipBtn.innerText;
     downloadGodotZipBtn.disabled = true;
     downloadGodotZipBtn.innerText = "⏳ Building...";
+    setDownloadMenuBusy("⏳ Building...");
 
     try {
       let dlName = getDownloadName().replace(/\.(md|scad)$/i, "");
@@ -3283,18 +3423,19 @@ if (downloadGodotZipBtn) {
         folderName: dlName,
         scadCache: godotScadCache,
         onProgress: (msg) => {
+          let label = "⏳ Building...";
           if (/SCAD/i.test(msg)) {
-            downloadGodotZipBtn.innerText = "⏳ Compiling...";
+            label = "⏳ Compiling...";
           } else if (/Packing/i.test(msg)) {
-            downloadGodotZipBtn.innerText = "⏳ Packing...";
+            label = "⏳ Packing...";
           } else if (/runtime/i.test(msg)) {
-            downloadGodotZipBtn.innerText = "⏳ Runtime...";
+            label = "⏳ Runtime...";
           } else if (/ZIP/i.test(msg)) {
             const pct = msg.match(/(\d+%)/);
-            downloadGodotZipBtn.innerText = pct
-              ? `⏳ Zip ${pct[1]}`
-              : "⏳ Zipping...";
+            label = pct ? `⏳ Zip ${pct[1]}` : "⏳ Zipping...";
           }
+          downloadGodotZipBtn.innerText = label;
+          setDownloadMenuBusy(label);
         },
       });
 
@@ -3305,6 +3446,7 @@ if (downloadGodotZipBtn) {
     } finally {
       downloadGodotZipBtn.innerText = originalText;
       downloadGodotZipBtn.disabled = false;
+      clearDownloadMenuBusy();
     }
   };
 }
@@ -3316,6 +3458,7 @@ if (downloadProjectZipBtn) {
     const originalText = downloadProjectZipBtn.innerText;
     downloadProjectZipBtn.disabled = true;
     downloadProjectZipBtn.innerText = "⏳ Zipping...";
+    setDownloadMenuBusy("⏳ Zipping...");
 
     try {
       let dlName = getDownloadName().replace(/\.(md|scad)$/i, "");
@@ -3328,14 +3471,15 @@ if (downloadProjectZipBtn) {
         folderName: dlName,
         scadCache: godotScadCache,
         onProgress: (msg) => {
+          let label = "⏳ Zipping...";
           if (/SCAD/i.test(msg)) {
-            downloadProjectZipBtn.innerText = "⏳ Compiling...";
+            label = "⏳ Compiling...";
           } else {
             const pct = msg.match(/(\d+%)/);
-            downloadProjectZipBtn.innerText = pct
-              ? `⏳ Zip ${pct[1]}`
-              : "⏳ Zipping...";
+            if (pct) label = `⏳ Zip ${pct[1]}`;
           }
+          downloadProjectZipBtn.innerText = label;
+          setDownloadMenuBusy(label);
         },
       });
 
@@ -3346,6 +3490,7 @@ if (downloadProjectZipBtn) {
     } finally {
       downloadProjectZipBtn.innerText = originalText;
       downloadProjectZipBtn.disabled = false;
+      clearDownloadMenuBusy();
     }
   };
 }
