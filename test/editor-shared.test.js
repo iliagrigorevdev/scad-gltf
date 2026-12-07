@@ -520,6 +520,11 @@ test("shared - buildEmbeddedHtmlDocument embeds compressed payload, escapes HTML
     html.includes('var TARGET_ORIGIN = "https://iliagrigorevdev.github.io";'),
   );
   assert.ok(html.includes('id="scadify-frame"'));
+  assert.ok(
+    html.includes(
+      'allow="fullscreen; autoplay; clipboard-read; clipboard-write; web-share"',
+    ),
+  );
   assert.ok(html.includes("SCADIFY_READY"));
   assert.ok(html.includes("SCADIFY_LOAD_CONTENT"));
   assert.ok(html.includes("SCADIFY_LOADED"));

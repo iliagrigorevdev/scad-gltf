@@ -515,7 +515,7 @@ export function buildEmbeddedHtmlDocument({
     </div>
     <iframe
       id="scadify-frame"
-      allow="fullscreen; autoplay"
+      allow="fullscreen; autoplay; clipboard-read; clipboard-write; web-share"
       allowfullscreen
     ></iframe>
     <script>
