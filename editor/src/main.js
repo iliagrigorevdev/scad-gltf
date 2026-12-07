@@ -166,8 +166,6 @@ const localModelSelectEl = document.getElementById("local-model-select");
 const localSaveModelBtn = document.getElementById("local-save-model-btn");
 const localNewModelBtn = document.getElementById("local-new-model-btn");
 const localDeleteModelBtn = document.getElementById("local-delete-model-btn");
-const localVersionNoteEl = document.getElementById("local-version-note");
-const localSaveVersionBtn = document.getElementById("local-save-version-btn");
 const localVersionSelectEl = document.getElementById("local-version-select");
 const localRestoreVersionBtn = document.getElementById(
   "local-restore-version-btn",
@@ -476,10 +474,9 @@ async function refreshVersionsUi(preferredVersionId = null) {
   for (const v of localVersionsList) {
     const opt = document.createElement("option");
     opt.value = v.id;
-    const kindTag = v.kind === "manual" ? "Manual" : "Auto";
     const notePart = v.label ? ` "${v.label}"` : "";
     const timeStr = formatVersionTimestamp(v.createdAt);
-    opt.textContent = `v${v.versionNumber} [${kindTag}]${notePart} • ${timeStr} (${v.lineCount}L)`;
+    opt.textContent = `v${v.versionNumber}${notePart} • ${timeStr} (${v.lineCount}L)`;
     localVersionSelectEl.appendChild(opt);
   }
 
@@ -735,16 +732,14 @@ if (localSaveModelBtn) {
     }
 
     activeLocalModelId = saved.id;
-    const note = localVersionNoteEl ? localVersionNoteEl.value.trim() : "";
     const ver = await createVersionSnapshot({
       modelId: activeLocalModelId,
       content: editorEl.value,
       name: modelName,
       entryFile: currentEntryFile,
-      kind: "manual",
-      label: note || "Saved local model",
+      kind: "auto",
+      label: "Saved local model",
     });
-    if (localVersionNoteEl) localVersionNoteEl.value = "";
 
     saveWorkspaceImmediate();
     await refreshLocalModelsUi();
@@ -826,30 +821,6 @@ if (localDeleteModelBtn) {
     await refreshVersionsUi();
     if (isGodotPlaying) stopGodotPlayer({ skipCompile: true });
     compileAndRender(getEditorContent());
-  });
-}
-
-if (localSaveVersionBtn) {
-  localSaveVersionBtn.addEventListener("click", async () => {
-    const note = localVersionNoteEl ? localVersionNoteEl.value.trim() : "";
-    const res = await createVersionSnapshot({
-      modelId: activeLocalModelId,
-      content: editorEl.value,
-      name: modelNameInputEl.value,
-      entryFile: currentEntryFile,
-      kind: "manual",
-      label: note,
-    });
-    await syncNamedLocalModelContent();
-    saveWorkspaceImmediate();
-    if (localVersionNoteEl) localVersionNoteEl.value = "";
-    await refreshVersionsUi(res.version?.id);
-
-    const origText = localSaveVersionBtn.innerText;
-    localSaveVersionBtn.innerText = res.created ? "✅ Saved" : "✓ Unchanged";
-    setTimeout(() => {
-      localSaveVersionBtn.innerText = origText;
-    }, 1500);
   });
 }
 

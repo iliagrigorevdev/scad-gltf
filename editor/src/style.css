@@ -1020,8 +1020,7 @@ button.godot-btn:hover {
 }
 
 #local-model-select,
-#local-version-select,
-#local-version-note {
+#local-version-select {
   flex: 1;
   min-width: 0;
 }
@@ -1029,7 +1028,6 @@ button.godot-btn:hover {
 #local-save-model-btn,
 #local-new-model-btn,
 #local-delete-model-btn,
-#local-save-version-btn,
 #local-restore-version-btn,
 #local-compare-versions-btn,
 #local-delete-version-btn {
