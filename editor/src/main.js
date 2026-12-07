@@ -2641,6 +2641,13 @@ async function compileAndRender(scadCode) {
   }
 }
 
+function updateRenderButtonVisibility(scadViewerVisible = !isGodotPlaying) {
+  if (!renderBtn) return;
+  const autoRenderEnabled = Boolean(autoRenderCb && autoRenderCb.checked);
+  renderBtn.style.display =
+    scadViewerVisible && !autoRenderEnabled ? "" : "none";
+}
+
 renderBtn.onclick = () => compileAndRender(getEditorContent());
 
 let renderTimeout;
@@ -2661,10 +2668,12 @@ editorEl.addEventListener("input", () => {
 });
 
 autoRenderCb.addEventListener("change", () => {
+  updateRenderButtonVisibility();
   if (autoRenderCb.checked && !isGodotPlaying) {
     compileAndRender(getEditorContent());
   }
 });
+updateRenderButtonVisibility();
 
 loadScadBtn.onclick = () => {
   const input = document.createElement("input");
@@ -3178,7 +3187,7 @@ function setScadViewerUiVisible(visible) {
         ? "flex"
         : "none";
   }
-  if (renderBtn) renderBtn.style.display = visible ? "" : "none";
+  updateRenderButtonVisibility(visible);
   if (exportGltfBtn) exportGltfBtn.style.display = visible ? "" : "none";
   if (export3mfBtn) export3mfBtn.style.display = visible ? "" : "none";
   syncDownloadMenuGroups();
