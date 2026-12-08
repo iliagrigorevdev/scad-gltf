@@ -13,18 +13,54 @@
           <button id="open-editor-btn">Edit</button>
         </div>
         <div id="viewer-controls">
+          <label title="Toggle Grid &amp; Axes">
+            <input
+              type="checkbox"
+              id="show-grid-cb"
+              aria-label="Toggle Grid &amp; Axes"
+              checked
+            />
+            <span class="vc-icon vc-icon-grid" aria-hidden="true"></span>
+          </label>
+          <label title="Toggle Wireframe">
+            <input
+              type="checkbox"
+              id="wireframe-cb"
+              aria-label="Toggle Wireframe"
+            />
+            <span class="vc-icon vc-icon-wireframe" aria-hidden="true"></span>
+          </label>
+          <label title="Toggle Bloom">
+            <input type="checkbox" id="bloom-cb" aria-label="Toggle Bloom" />
+            <span class="vc-icon vc-icon-bloom" aria-hidden="true"></span>
+          </label>
           <label
-            ><input type="checkbox" id="show-grid-cb" checked /> Grid</label
+            id="lights-cb-label"
+            title="Toggle Scene Lights"
+            style="display: none"
           >
-          <label><input type="checkbox" id="wireframe-cb" /> Wireframe</label>
-          <label><input type="checkbox" id="bloom-cb" /> Bloom</label>
-          <label id="lights-cb-label" style="display: none"
-            ><input type="checkbox" id="lights-cb" checked /> Lights</label
+            <input
+              type="checkbox"
+              id="lights-cb"
+              aria-label="Toggle Scene Lights"
+              checked
+            />
+            <span class="vc-icon vc-icon-lights" aria-hidden="true"></span>
+          </label>
+          <button
+            id="screenshot-btn"
+            title="Take Screenshot &amp; Add to Chat"
+            aria-label="Take Screenshot &amp; Add to Chat"
           >
-          <button id="screenshot-btn" title="Take Screenshot & Add to Chat">
-            📷
+            <span class="vc-icon vc-icon-camera" aria-hidden="true"></span>
           </button>
-          <button id="fullscreen-btn" title="Toggle Full Screen">⛶</button>
+          <button
+            id="fullscreen-btn"
+            title="Toggle Full Screen"
+            aria-label="Toggle Full Screen"
+          >
+            <span class="vc-icon vc-icon-expand" aria-hidden="true"></span>
+          </button>
         </div>
       </div>
       <div id="bottom-center-ui">

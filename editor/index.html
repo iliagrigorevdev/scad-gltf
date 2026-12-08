@@ -616,19 +616,65 @@
       <div id="right-panel">
         <button id="exit-expand-btn" title="Exit Expanded Mode">✕</button>
         <div id="viewer-controls">
+          <label title="Toggle Grid &amp; Axes">
+            <input
+              type="checkbox"
+              id="show-grid-cb"
+              aria-label="Toggle Grid &amp; Axes"
+              checked
+            />
+            <span class="vc-icon vc-icon-grid" aria-hidden="true"></span>
+          </label>
+          <label title="Toggle Wireframe">
+            <input
+              type="checkbox"
+              id="wireframe-cb"
+              aria-label="Toggle Wireframe"
+            />
+            <span class="vc-icon vc-icon-wireframe" aria-hidden="true"></span>
+          </label>
+          <label title="Toggle Bloom">
+            <input type="checkbox" id="bloom-cb" aria-label="Toggle Bloom" />
+            <span class="vc-icon vc-icon-bloom" aria-hidden="true"></span>
+          </label>
           <label
-            ><input type="checkbox" id="show-grid-cb" checked /> Grid</label
+            id="lights-cb-label"
+            title="Toggle Scene Lights"
+            style="display: none"
           >
-          <label><input type="checkbox" id="wireframe-cb" /> Wireframe</label>
-          <label><input type="checkbox" id="bloom-cb" /> Bloom</label>
-          <label id="lights-cb-label" style="display: none"
-            ><input type="checkbox" id="lights-cb" checked /> Lights</label
+            <input
+              type="checkbox"
+              id="lights-cb"
+              aria-label="Toggle Scene Lights"
+              checked
+            />
+            <span class="vc-icon vc-icon-lights" aria-hidden="true"></span>
+          </label>
+          <label id="path-tracing-cb-label" title="Toggle WebGPU Path Tracing">
+            <input
+              type="checkbox"
+              id="path-tracing-cb"
+              aria-label="Toggle WebGPU Path Tracing"
+            />
+            <span
+              class="vc-icon vc-icon-path-tracing"
+              aria-hidden="true"
+            ></span>
+          </label>
+          <button
+            id="screenshot-btn"
+            title="Capture Image"
+            aria-label="Capture Image"
           >
-          <label id="path-tracing-cb-label" title="Toggle WebGPU Path Tracing"
-            ><input type="checkbox" id="path-tracing-cb" /> Path Tracing</label
+            <span class="vc-icon vc-icon-camera" aria-hidden="true"></span>
+          </button>
+          <button
+            id="expand-btn"
+            title="Expand Viewer"
+            aria-label="Expand Viewer"
           >
-          <button id="screenshot-btn" title="Capture Image">📷</button>
-          <button id="expand-btn" title="Expand Viewer">⛶</button>
+            <span class="vc-icon vc-icon-expand" aria-hidden="true"></span>
+          </button>
         </div>
         <div id="viewer"></div>
         <div id="render-time" class="render-time-overlay"></div>

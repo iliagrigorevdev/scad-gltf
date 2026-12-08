@@ -51,6 +51,8 @@ body {
 }
 #viewer-controls {
   margin-left: auto;
+  gap: 4px;
+  padding: 4px;
 }
 #viewer-controls select {
   background: #333;
@@ -63,37 +65,105 @@ body {
   cursor: pointer;
 }
 #viewer-controls label {
-  color: white;
-  font-size: 13px;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  cursor: pointer;
-  user-select: none;
-  margin: 0;
-}
-#fullscreen-btn,
-#screenshot-btn {
-  background: transparent;
-  border: none;
-  color: white;
-  font-size: 16px;
-  cursor: pointer;
-  height: auto;
+  position: relative;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  color: rgba(255, 255, 255, 0.55);
   display: flex;
   align-items: center;
   justify-content: center;
+  cursor: pointer;
+  user-select: none;
+  margin: 0;
+  transition:
+    color 0.15s,
+    background 0.15s,
+    border-color 0.15s;
 }
-#fullscreen-btn {
-  padding: 0 4px;
+#viewer-controls label input[type="checkbox"] {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+  margin: 0;
+  pointer-events: none;
 }
+#viewer-controls label:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.12);
+}
+#viewer-controls label:has(input:checked) {
+  color: #38bdf8;
+  background: rgba(0, 170, 255, 0.22);
+  border-color: rgba(56, 189, 248, 0.55);
+}
+#viewer-controls label:has(input:focus-visible) {
+  outline: 2px solid #38bdf8;
+  outline-offset: 1px;
+}
+.vc-icon {
+  width: 16px;
+  height: 16px;
+  display: block;
+  flex-shrink: 0;
+  background-color: currentColor;
+  -webkit-mask: var(--vc-icon) center / contain no-repeat;
+  mask: var(--vc-icon) center / contain no-repeat;
+}
+.vc-icon-grid {
+  --vc-icon: url("./icons/grid.svg");
+}
+.vc-icon-wireframe {
+  --vc-icon: url("./icons/wireframe.svg");
+}
+.vc-icon-bloom {
+  --vc-icon: url("./icons/bloom.svg");
+}
+.vc-icon-lights {
+  --vc-icon: url("./icons/lights.svg");
+}
+.vc-icon-path-tracing {
+  --vc-icon: url("./icons/path-tracing.svg");
+}
+.vc-icon-camera {
+  --vc-icon: url("./icons/camera.svg");
+}
+.vc-icon-expand {
+  --vc-icon: url("./icons/expand.svg");
+}
+#screenshot-btn.is-active .vc-icon-camera {
+  --vc-icon: url("./icons/check.svg");
+}
+#fullscreen-btn,
 #screenshot-btn {
-  padding: 0 4px 6px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: rgba(255, 255, 255, 0.78);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    color 0.15s,
+    background 0.15s,
+    border-color 0.15s;
 }
 #fullscreen-btn:hover,
 #screenshot-btn:hover {
-  color: #00aaff;
-  background: transparent;
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.12);
+}
+#screenshot-btn.is-active {
+  color: #4ade80;
+  background: rgba(34, 197, 94, 0.2);
+  border-color: rgba(74, 222, 128, 0.5);
 }
 
 #filename-input {

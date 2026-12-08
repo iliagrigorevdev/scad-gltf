@@ -368,12 +368,13 @@ export function bindViewerControls({
   }
 
   if (screenshotBtn && onScreenshot) {
+    let screenshotTimer = null;
     screenshotBtn.addEventListener("click", () => {
       onScreenshot();
-      const originalText = screenshotBtn.innerText;
-      screenshotBtn.innerText = "✅";
-      setTimeout(() => {
-        screenshotBtn.innerText = originalText;
+      screenshotBtn.classList.add("is-active");
+      clearTimeout(screenshotTimer);
+      screenshotTimer = setTimeout(() => {
+        screenshotBtn.classList.remove("is-active");
       }, 1000);
     });
   }
