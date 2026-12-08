@@ -17,6 +17,7 @@ import {
 } from "scad-gltf-core/utils";
 import { writeExtractedFiles } from "../src/cli-utils.js";
 
+import { resolveCargoBin, buildCargoEnv } from "../src/cli-utils.js";
 // Resolve the local paths
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -605,6 +606,9 @@ function spawnRunnerCommand(command, args, cwd, extraEnv = null) {
     env,
     stdio: ["ignore", "pipe", "pipe"],
     detached: process.platform !== "win32",
+    ...(/cargo(?:\.exe)?$/i.test(String(command))
+      ? { env: buildCargoEnv(command) }
+      : {}),
   });
 }
 
@@ -753,7 +757,7 @@ async function handleRunnerRun(runnerType, req, res) {
       state.process = null;
       state.status = "error";
       state.exitCode = -1;
-      state.error = `Failed to launch ${phaseLabel}: ${err.message}`;
+      state.error = `Failed to launch ${phaseLabel}: ${err.message}${err?.code === "ENOENT" ? " (ensure cargo is on PATH or set CARGO_BIN / CARGO_HOME)" : ""}`;
       appendRunnerLog(state, `\n❌ ${state.error}\n`);
       cleanupDirSafe(tempDir);
       state.tempDir = null;
@@ -828,7 +832,7 @@ async function handleRunnerRun(runnerType, req, res) {
         });
       });
     } else if (runnerType === "rust") {
-      const cargoCmd = process.platform === "win32" ? "cargo.exe" : "cargo";
+      const cargoCmd = resolveCargoBin();
       const cargoTargetDir =
         process.env.CARGO_TARGET_DIR ||
         path.join(os.tmpdir(), "scad-rust-target");

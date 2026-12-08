@@ -3,7 +3,7 @@ import path from "node:path";
 import url from "node:url";
 import os from "node:os";
 import readline from "node:readline";
-import { spawn } from "node:child_process";
+import cp, { spawn } from "node:child_process";
 import zlib from "node:zlib";
 import { getGodotBin } from "scad-gltf-core/godot-utils";
 import {
@@ -16,6 +16,68 @@ import {
 
 const __filename = fs.realpathSync(url.fileURLToPath(import.meta.url));
 const __dirname = path.dirname(__filename);
+
+export function resolveCargoBin() {
+  const exe = process.platform === "win32" ? "cargo.exe" : "cargo";
+
+  if (process.env.CARGO_BIN && fs.existsSync(process.env.CARGO_BIN)) {
+    return process.env.CARGO_BIN;
+  }
+
+  try {
+    cp.execSync(`${exe} --version`, { stdio: "ignore" });
+    return exe;
+  } catch {
+    if (process.env.CARGO_HOME) {
+      const cargoHomeBin = path.join(process.env.CARGO_HOME, "bin", exe);
+      if (fs.existsSync(cargoHomeBin)) {
+        return cargoHomeBin;
+      }
+    }
+    return exe;
+  }
+}
+
+export function buildCargoEnv(
+  cargoBin = resolveCargoBin(),
+  baseEnv = process.env,
+) {
+  const env = { ...baseEnv };
+  const pathKey =
+    Object.keys(env).find((k) => k.toLowerCase() === "path") || "PATH";
+  const sep = path.delimiter;
+  const currentEntries = String(env[pathKey] || "")
+    .split(sep)
+    .filter(Boolean);
+  const existingSet = new Set(
+    process.platform === "win32"
+      ? currentEntries.map((p) => p.toLowerCase())
+      : currentEntries,
+  );
+
+  const extraDirs = [];
+  if (cargoBin && path.isAbsolute(cargoBin)) {
+    extraDirs.push(path.dirname(cargoBin));
+  }
+  if (env.CARGO_HOME) {
+    extraDirs.push(path.join(env.CARGO_HOME, "bin"));
+  }
+
+  const toPrepend = [];
+  for (const dir of extraDirs) {
+    if (!dir) continue;
+    const norm = process.platform === "win32" ? dir.toLowerCase() : dir;
+    if (!existingSet.has(norm) && fs.existsSync(dir)) {
+      existingSet.add(norm);
+      toPrepend.push(dir);
+    }
+  }
+
+  if (toPrepend.length > 0) {
+    env[pathKey] = [...toPrepend, ...currentEntries].join(sep);
+  }
+  return env;
+}
 
 export function hasStdinData() {
   try {
@@ -806,12 +868,17 @@ export async function runAutomatedAIFlow(
               console.log(
                 `\n🦀 Building and running ${fwName} project: ${path.basename(projectDir)}...`,
               );
-              const cargoCmd =
-                process.platform === "win32" ? "cargo.exe" : "cargo";
+              const cargoCmd = resolveCargoBin();
               runProc = spawn(cargoCmd, ["run"], {
                 cwd: projectDir,
+                env: buildCargoEnv(cargoCmd),
                 stdio: "inherit",
                 detached: false,
+              });
+              runProc.on("error", (err) => {
+                console.error(
+                  `   ❌ Failed to launch ${cargoCmd}: ${err.message}`,
+                );
               });
               await new Promise((resolve) => setTimeout(resolve, 2000));
             } else if (projectType === "ue") {

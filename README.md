@@ -169,14 +169,15 @@ Add to your MCP client configuration:
 
 ### Environment Variables
 
-| Variable          | Description                                                                                      |
-| :---------------- | :----------------------------------------------------------------------------------------------- |
-| `OPENAI_BASE_URL` | Base URL of an OpenAI-compatible `/chat/completions` endpoint for `scad-gltf gen`.               |
-| `OPENAI_API_KEY`  | Optional Bearer API key for `scad-gltf gen`.                                                     |
-| `OPENAI_MODEL`    | Model identifier for `scad-gltf gen`.                                                            |
-| `VERBOSE`         | Print full AI reasoning output during `scad-gltf gen` (or pass `--verbose` / `-v`).              |
-| `UE_ROOT`         | Unreal Engine installation directory (required for UE5 builds in `play`, `serve`, and `mcp`).    |
-| `GODOT_BIN`       | Path to a Godot executable (falls back to `godot` on `PATH` or auto-downloads to `.godot-bin/`). |
+| Variable          | Description                                                                                               |
+| :---------------- | :-------------------------------------------------------------------------------------------------------- |
+| `OPENAI_BASE_URL` | Base URL of an OpenAI-compatible `/chat/completions` endpoint for `scad-gltf gen`.                        |
+| `OPENAI_API_KEY`  | Optional Bearer API key for `scad-gltf gen`.                                                              |
+| `OPENAI_MODEL`    | Model identifier for `scad-gltf gen`.                                                                     |
+| `VERBOSE`         | Print full AI reasoning output during `scad-gltf gen` (or pass `--verbose` / `-v`).                       |
+| `UE_ROOT`         | Unreal Engine installation directory (required for UE5 builds in `play`, `serve`, and `mcp`).             |
+| `GODOT_BIN`       | Path to a Godot executable (falls back to `godot` on `PATH` or auto-downloads to `.godot-bin/`).          |
+| `CARGO_BIN`       | Path to a `cargo` executable for Rust/Bevy builds (falls back to `cargo` on `PATH` or `$CARGO_HOME/bin`). |
 
 ---
 
