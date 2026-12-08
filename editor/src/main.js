@@ -1239,9 +1239,14 @@ function syncMdFilesUi(code) {
   }
   if (downloadScadBtn) {
     downloadScadBtn.style.display = !hasMd || hasMdScad ? "flex" : "none";
+    if (!downloadScadBtn.disabled) {
+      downloadScadBtn.innerText = hasMd
+        ? "⬇ Active SCAD (.scad)"
+        : "⬇ OpenSCAD (.scad)";
+    }
     downloadScadBtn.title = hasMd
       ? "Download active .scad file"
-      : "Download .scad file";
+      : "Download OpenSCAD source file (.scad)";
   }
   const parsedProject = parseMarkdownProject(code);
   isUeProject = parsedProject?.projectType === "ue";
@@ -1264,6 +1269,18 @@ function syncMdFilesUi(code) {
   if (downloadProjectZipBtn) {
     downloadProjectZipBtn.style.display = parsedProject ? "flex" : "none";
     downloadProjectZipBtn.classList.toggle("godot-btn", ctx.isGodot);
+    if (!downloadProjectZipBtn.disabled) {
+      const projectZipLabels = {
+        godot: "⬇ Godot Project (.zip)",
+        ue: "⬇ Unreal Project (.zip)",
+        rust: "⬇ Rust Project (.zip)",
+        web: "⬇ Web Project (.zip)",
+        generic: "⬇ Project Source (.zip)",
+      };
+      downloadProjectZipBtn.innerText =
+        (parsedProject && projectZipLabels[parsedProject.projectType]) ||
+        "⬇ Project Source (.zip)";
+    }
   }
   syncDownloadMenuGroups();
   updateEditorHighlights();
