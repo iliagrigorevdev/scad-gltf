@@ -19,6 +19,7 @@ import {
   parseGlbBuffer,
   populateCameraSelect,
 } from "./viewer-core.js";
+import { createSceneInspector } from "./scene-inspector.js";
 import { extractModelNameFromScad } from "scad-gltf-core/utils";
 
 const viewerContainer = document.getElementById("viewer-container");
@@ -35,6 +36,8 @@ const lightsCb = document.getElementById("lights-cb");
 const fullscreenBtn = document.getElementById("fullscreen-btn");
 const screenshotBtn = document.getElementById("screenshot-btn");
 const cameraSelect = document.getElementById("camera-select");
+const sceneInspectorCb = document.getElementById("scene-inspector-cb");
+const sceneInspectorEl = document.getElementById("scene-inspector");
 
 const animControls = document.getElementById("anim-controls");
 const animPlayBtn = document.getElementById("anim-play-btn");
@@ -73,6 +76,31 @@ const {
 } = viewerCtx;
 
 let activeCamera = camera;
+
+const sceneInspector = createSceneInspector({
+  containerEl: sceneInspectorEl,
+  toggleCb: sceneInspectorCb,
+  scene,
+  getActiveCamera: () => activeCamera,
+  getRendererDom: () => renderer.domElement,
+  onFocusBox: (box) => {
+    if (!box || box.isEmpty()) return;
+    if (activeCamera !== camera) {
+      activeCamera = camera;
+      controls.enabled = true;
+      if (cameraSelect) cameraSelect.value = "";
+      const w = viewerContainer
+        ? viewerContainer.clientWidth
+        : window.innerWidth;
+      const h = viewerContainer
+        ? viewerContainer.clientHeight
+        : window.innerHeight;
+      updateCameraAspect(activeCamera, w, h);
+      renderPass.camera = activeCamera;
+    }
+    fitCameraToBox(camera, controls, null, null, box);
+  },
+});
 
 const animController = createAnimationController({
   animControlsEl: animControls,
@@ -155,6 +183,9 @@ function animate() {
     useCustomLights: lightsCb ? lightsCb.checked : true,
   });
 
+  sceneInspector.setHighlightVisible(!captureNextFrame);
+  sceneInspector.update();
+
   viewerCtx.render();
 
   if (captureNextFrame) {
@@ -173,6 +204,7 @@ window.addEventListener("resize", () => {
 
 async function renderGLTF(outputArray) {
   if (currentMesh) {
+    sceneInspector.setRoot(null);
     animController.clear();
     scene.remove(currentMesh);
     disposeThreeObject(currentMesh);
@@ -218,6 +250,7 @@ async function renderGLTF(outputArray) {
   scene.add(currentMesh);
   currentMesh.updateMatrixWorld(true);
   fitCamera(animations);
+  sceneInspector.setRoot(currentMesh);
 }
 
 function fitCamera(animations = []) {

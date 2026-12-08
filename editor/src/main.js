@@ -59,6 +59,7 @@ import {
   parseGlbBuffer,
   populateCameraSelect,
 } from "./viewer-core.js";
+import { createSceneInspector } from "./scene-inspector.js";
 import { startAnimationVideoRecording } from "./video-recorder.js";
 import {
   parseGodotMarkdownProject,
@@ -196,6 +197,8 @@ const expandBtn = document.getElementById("expand-btn");
 const exitExpandBtn = document.getElementById("exit-expand-btn");
 const screenshotBtn = document.getElementById("screenshot-btn");
 const cameraSelect = document.getElementById("camera-select");
+const sceneInspectorCb = document.getElementById("scene-inspector-cb");
+const sceneInspectorEl = document.getElementById("scene-inspector");
 
 const playGodotBtn = document.getElementById("play-godot-btn");
 const downloadGodotZipBtn = document.getElementById("download-godot-zip-btn");
@@ -3191,6 +3194,7 @@ function appendGodotLog(text, level = "info") {
 function setScadViewerUiVisible(visible) {
   if (viewerEl) viewerEl.style.display = visible ? "" : "none";
   if (viewerControlsEl) viewerControlsEl.style.display = visible ? "" : "none";
+  if (sceneInspector) sceneInspector.setViewerVisible(visible);
   if (renderTimeEl) {
     if (!visible) {
       renderTimeEl.style.display = "none";
@@ -4494,6 +4498,40 @@ const {
 
 activeCamera = camera;
 
+const sceneInspector = createSceneInspector({
+  containerEl: sceneInspectorEl,
+  toggleCb: sceneInspectorCb,
+  scene,
+  getActiveCamera: () => activeCamera,
+  getRendererDom: () => renderer.domElement,
+  onFocusBox: (box) => {
+    if (!box || box.isEmpty()) return;
+    if (activeCamera !== camera) {
+      activeCamera = camera;
+      controls.enabled = true;
+      if (cameraSelect) cameraSelect.value = "";
+      updateCameraAspect(
+        activeCamera,
+        viewerEl.clientWidth,
+        viewerEl.clientHeight,
+      );
+      renderPass.camera = activeCamera;
+    }
+    fitCameraToBox(camera, controls, null, null, box);
+    if (pathTracingCb && pathTracingCb.checked && viewerCtx.pathTracer) {
+      resetPathTracerProgress();
+      viewerCtx.setPathTracerScene(activeCamera);
+    }
+  },
+  onVisibilityChange: () => {
+    if (pathTracingCb && pathTracingCb.checked && viewerCtx.pathTracer) {
+      resetPathTracerProgress();
+      syncMainEnvironmentVisibility(true);
+      viewerCtx.setPathTracerScene(activeCamera);
+    }
+  },
+});
+
 const animController = createAnimationController({
   animControlsEl: animControlsSection,
   animPlayBtn,
@@ -4565,6 +4603,7 @@ bindViewerControls({
       sceneHasLights && useLights ? currentOptimalExposure : 1.0;
 
     syncMainEnvironmentVisibility(isPT);
+    sceneInspector.refresh();
 
     if (isPT) {
       resetPathTracerProgress();
@@ -4602,6 +4641,7 @@ function clearCurrentMesh({ refreshPathTracer = true } = {}) {
     activeVideoRecorder.stop();
     activeVideoRecorder = null;
   }
+  sceneInspector.setRoot(null);
   animController.clear();
   if (currentMesh) {
     scene.remove(currentMesh);
@@ -4705,6 +4745,7 @@ async function rebuildSceneFromGLTF(gltfData) {
 
   scene.add(currentMesh);
   currentMesh.updateMatrixWorld(true);
+  sceneInspector.setRoot(currentMesh);
 
   let geometryChanged = true;
   let newBox = null;
@@ -4799,6 +4840,10 @@ function animate() {
 
   controls.update();
   syncMainEnvironmentVisibility(isPT);
+  sceneInspector.setHighlightVisible(
+    !isPT && !captureNextFrame && !isRecording,
+  );
+  sceneInspector.update();
 
   if (isPT) {
     if (!isRecording) {

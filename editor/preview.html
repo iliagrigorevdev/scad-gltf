@@ -47,6 +47,17 @@
             />
             <span class="vc-icon vc-icon-lights" aria-hidden="true"></span>
           </label>
+          <label
+            id="scene-inspector-cb-label"
+            title="Toggle 3D Scene Hierarchy Inspector"
+          >
+            <input
+              type="checkbox"
+              id="scene-inspector-cb"
+              aria-label="Toggle 3D Scene Hierarchy Inspector"
+            />
+            <span class="vc-icon vc-icon-hierarchy" aria-hidden="true"></span>
+          </label>
           <button
             id="screenshot-btn"
             title="Take Screenshot &amp; Add to Chat"
@@ -86,6 +97,11 @@
         <div id="render-time" class="render-time-overlay"></div>
       </div>
       <div id="viewer"></div>
+      <div
+        id="scene-inspector"
+        class="scene-inspector"
+        style="display: none"
+      ></div>
     </div>
     <script type="module" src="/src/preview.js"></script>
   </body>
