@@ -264,6 +264,9 @@ let activeCamera = null;
 let sceneHasLights = false;
 let currentOptimalExposure = 1.0;
 
+const GODOT_WEB_PLAY_LABEL = "🌐 Play Godot (Web)";
+const GODOT_WEB_STOP_LABEL = "⏹ Stop Godot (Web)";
+
 let isGodotProject = false;
 let isGodotPlaying = false;
 let godotIframe = null;
@@ -2481,8 +2484,8 @@ async function compileAndRender(scadCode) {
     if (playGodotBtn) {
       playGodotBtn.style.display = "flex";
       playGodotBtn.innerText = isGodotPlaying
-        ? "⏹ Stop Godot"
-        : "🎮 Play Godot";
+        ? GODOT_WEB_STOP_LABEL
+        : GODOT_WEB_PLAY_LABEL;
     }
     if (downloadGodotZipBtn) {
       downloadGodotZipBtn.style.display = "flex";
@@ -3240,7 +3243,7 @@ function stopGodotPlayer(options = {}) {
   if (godotLogsDrawer) godotLogsDrawer.style.display = "none";
   if (godotPanel) godotPanel.style.display = "none";
   setScadViewerUiVisible(true);
-  if (playGodotBtn) playGodotBtn.innerText = "🎮 Play Godot";
+  if (playGodotBtn) playGodotBtn.innerText = GODOT_WEB_PLAY_LABEL;
   startScadViewerLoop();
   window.dispatchEvent(new Event("resize"));
   if (!skipCompile && !currentMesh) {
@@ -3266,7 +3269,7 @@ async function launchGodotProject(project) {
   isGodotPlaying = true;
   suspendScadViewer();
   setScadViewerUiVisible(false);
-  if (playGodotBtn) playGodotBtn.innerText = "⏹ Stop Godot";
+  if (playGodotBtn) playGodotBtn.innerText = GODOT_WEB_STOP_LABEL;
   if (runnerPanel) runnerPanel.style.display = "none";
   if (godotPanel) godotPanel.style.display = "flex";
   if (godotLogsOutput) godotLogsOutput.textContent = "";
@@ -3526,43 +3529,43 @@ if (godotScreenshotBtn) {
 
 const RUNNER_CONFIG = {
   ue: {
-    title: "Unreal Engine 5",
+    title: "Unreal Engine 5 (Native)",
     runBtn: runUeBtn,
-    runLabel: "🎮 Run UE",
-    stopLabel: "⏹ Stop UE",
+    runLabel: "🖥 Run UE (Native)",
+    stopLabel: "⏹ Stop UE (Native)",
     buildingLabel: "Building C++...",
     runningLabel: "Running UE",
     hintHtml:
       "Uses local <code>scad-gltf serve</code> backend (<code>UE_ROOT</code> / <code>--ue-root</code>).",
     offlineMsg:
       "Cannot launch Unreal Editor directly from the browser.\n" +
-      "Start the local backend (`scad-gltf serve --ue-root <path>`) and click Connect under 'SCAD Serve Backend', then click Run UE again.\n",
+      "Start the local backend (`scad-gltf serve --ue-root <path>`) and click Connect under 'SCAD Serve Backend', then click Run UE (Native) again.\n",
   },
   rust: {
-    title: "Rust (Cargo)",
+    title: "Rust / Cargo (Native)",
     runBtn: runRustBtn,
-    runLabel: "🦀 Run Rust",
-    stopLabel: "⏹ Stop Rust",
+    runLabel: "🦀 Run Rust (Native)",
+    stopLabel: "⏹ Stop Rust (Native)",
     buildingLabel: "Building Rust...",
     runningLabel: "Running Rust",
     hintHtml:
       "Uses local <code>scad-gltf serve</code> backend (<code>cargo build</code> + <code>cargo run</code>).",
     offlineMsg:
       "Cannot compile and run Rust projects directly from the browser.\n" +
-      "Start the local backend (`scad-gltf serve`) and click Connect under 'SCAD Serve Backend', then click Run Rust again.\n",
+      "Start the local backend (`scad-gltf serve`) and click Connect under 'SCAD Serve Backend', then click Run Rust (Native) again.\n",
   },
   godot: {
     title: "Godot Engine (Native)",
     runBtn: runGodotBtn,
-    runLabel: "🖥 Run Godot",
-    stopLabel: "⏹ Stop Godot",
+    runLabel: "🖥 Run Godot (Native)",
+    stopLabel: "⏹ Stop Godot (Native)",
     buildingLabel: "Importing Assets...",
     runningLabel: "Running Godot",
     hintHtml:
       "Uses local <code>scad-gltf serve</code> backend (<code>godot</code> / <code>--godot-bin</code> / auto-download).",
     offlineMsg:
       "Cannot launch native Godot Engine directly from the browser.\n" +
-      "Start the local backend (`scad-gltf serve`) and click Connect under 'SCAD Serve Backend', then click Run Godot again (or use '🎮 Play Godot' for WebAssembly).\n",
+      "Start the local backend (`scad-gltf serve`) and click Connect under 'SCAD Serve Backend', then click Run Godot (Native) again (or use '🌐 Play Godot (Web)' for WebAssembly).\n",
   },
 };
 
