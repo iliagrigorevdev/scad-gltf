@@ -3225,7 +3225,7 @@ function suspendScadViewer() {
   pendingCode = null;
   captureNextFrame = false;
   stopScadViewerLoop();
-  clearCurrentMesh();
+  clearCurrentMesh({ refreshPathTracer: false });
   currentAnimations = [];
   currentGltfData = null;
   gltfCameras = [];
@@ -4597,7 +4597,7 @@ bindViewerControls({
 });
 
 // --- GLTF Parsing & Rendering Logic ---
-function clearCurrentMesh() {
+function clearCurrentMesh({ refreshPathTracer = true } = {}) {
   if (activeVideoRecorder) {
     activeVideoRecorder.stop();
     activeVideoRecorder = null;
@@ -4608,6 +4608,41 @@ function clearCurrentMesh() {
     disposeThreeObject(currentMesh);
     currentMesh = null;
   }
+  currentAnimations = [];
+  currentGltfData = null;
+  gltfCameras = [];
+  gltfLights = [];
+  sceneHasLights = false;
+  currentOptimalExposure = 1.0;
+
+  const lightsCbLabel = document.getElementById("lights-cb-label");
+  if (lightsCbLabel) lightsCbLabel.style.display = "none";
+
+  scene.environmentIntensity = 0.8;
+  renderer.toneMappingExposure = 1.0;
+
+  const camResult = populateCameraSelect(cameraSelect, [], camera, controls);
+  activeCamera = camResult.activeCamera;
+  if (viewerEl) {
+    updateCameraAspect(
+      activeCamera,
+      viewerEl.clientWidth || window.innerWidth,
+      viewerEl.clientHeight || window.innerHeight,
+    );
+  }
+  renderPass.camera = activeCamera;
+
+  if (
+    refreshPathTracer &&
+    pathTracingCb &&
+    pathTracingCb.checked &&
+    viewerCtx.pathTracer
+  ) {
+    resetPathTracerProgress();
+    syncMainEnvironmentVisibility(true);
+    viewerCtx.setPathTracerScene(activeCamera);
+  }
+
   updateCaptureButtonState();
 }
 
@@ -4624,7 +4659,7 @@ async function rebuildSceneFromGLTF(gltfData) {
     oldBox = computeModelBounds(currentMesh, currentAnimations);
   }
 
-  clearCurrentMesh();
+  clearCurrentMesh({ refreshPathTracer: false });
 
   const gltf = await parseGlbBuffer(gltfData);
   if (isGodotPlaying) return;

@@ -558,6 +558,23 @@ export function createAnimationController({
       }
       currentAction = null;
       currentAnimations = [];
+      isPlaying = true;
+      isDraggingSlider = false;
+      if (animPlayBtn) {
+        animPlayBtn.style.display = "none";
+        animPlayBtn.innerText = "⏸ Pause";
+      }
+      if (animSelect) {
+        animSelect.style.display = "none";
+        animSelect.innerHTML = "";
+      }
+      if (animSlider) {
+        animSlider.value = 0;
+      }
+      updateTimelineVisibility();
+      if (animControlsEl) {
+        animControlsEl.style.display = "none";
+      }
       notifyPlayState();
     },
     update(delta, { pausePlayback = false } = {}) {
