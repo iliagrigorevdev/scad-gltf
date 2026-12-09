@@ -197,6 +197,27 @@
               style="display: none"
             ></div>
 
+            <div class="controls-row toggles ai-agent-row">
+              <label
+                title="Automatically compile, capture multi-angle viewport screenshots, and let the AI visually inspect and iteratively refine the model"
+                ><input type="checkbox" id="ai-agent-cb" /> 🤖 Agentic Visual
+                Loop</label
+              >
+              <label
+                id="ai-agent-iters-label"
+                class="ai-agent-iters-label"
+                style="display: none"
+                title="Maximum visual inspection and improvement iterations"
+                >Max steps:
+                <input
+                  type="number"
+                  id="ai-agent-max-iters"
+                  min="1"
+                  max="8"
+                  value="3"
+              /></label>
+            </div>
+
             <div class="controls-row">
               <button
                 id="ai-generate-btn"

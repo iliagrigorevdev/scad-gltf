@@ -9,6 +9,10 @@ import {
   stripImagesFromMessages,
   fetchOpenAiModels,
   generateWithOpenAi,
+  stripImagesFromOlderTurns,
+  isAgenticApprovalResponse,
+  parseAgenticFeedbackResponse,
+  buildAgenticInspectionPrompt,
 } from "../editor/src/ai-client.js";
 
 function createSseStream(chunks) {
@@ -325,4 +329,103 @@ test("ai-client - generateWithOpenAi sends images and falls back to text-only if
     /Model 'missing' not found/,
   );
   assert.strictEqual(nonVisionCalls, 1);
+});
+
+test("ai-client - stripImagesFromOlderTurns retains only recent image turns", () => {
+  const msgs = [
+    { role: "system", content: "Rules" },
+    {
+      role: "user",
+      content: [
+        { type: "text", text: "Turn 1" },
+        { type: "image_url", image_url: { url: "data:image/png;base64,OLD1" } },
+      ],
+    },
+    { role: "assistant", content: "Patch 1" },
+    {
+      role: "user",
+      content: [
+        { type: "text", text: "Turn 2" },
+        { type: "image_url", image_url: { url: "data:image/png;base64,NEW2" } },
+      ],
+    },
+  ];
+
+  const prunedAll = stripImagesFromOlderTurns(msgs, 0);
+  assert.strictEqual(hasImageContent(prunedAll), false);
+  assert.strictEqual(prunedAll[1].content, "Turn 1");
+  assert.strictEqual(prunedAll[3].content, "Turn 2");
+
+  const keepLatest = stripImagesFromOlderTurns(msgs, 1);
+  assert.strictEqual(keepLatest[1].content, "Turn 1");
+  assert.strictEqual(hasImageContent([keepLatest[3]]), true);
+});
+
+test("ai-client - isAgenticApprovalResponse and parseAgenticFeedbackResponse", () => {
+  assert.strictEqual(
+    isAgenticApprovalResponse("DONE: Proportions look good."),
+    true,
+  );
+  assert.strictEqual(
+    isAgenticApprovalResponse("<think>Checked views</think>\nAPPROVED - ready"),
+    true,
+  );
+  assert.strictEqual(
+    isAgenticApprovalResponse("DONE\n```openscad\ncube(1);\n```"),
+    false,
+  );
+  assert.strictEqual(
+    isAgenticApprovalResponse("### main.scad\n```openscad\ncube(1);\n```"),
+    false,
+  );
+
+  const parsed = parseAgenticFeedbackResponse(
+    "<think>Looks symmetric</think>\nDONE: The gear teeth align cleanly.",
+  );
+  assert.strictEqual(parsed.done, true);
+  assert.strictEqual(parsed.summary, "The gear teeth align cleanly.");
+  assert.strictEqual(parsed.reasoning, "Looks symmetric");
+
+  const editReply = parseAgenticFeedbackResponse(
+    "The wheel is floating.\n```openscad\n<<<<<<< SEARCH\nz=5;\n=======\nz=0;\n>>>>>>> REPLACE\n```",
+  );
+  assert.strictEqual(editReply.done, false);
+  assert.strictEqual(editReply.summary, "");
+});
+
+test("ai-client - buildAgenticInspectionPrompt handles visual inspection, compile errors, and patch errors", () => {
+  const visualPrompt = buildAgenticInspectionPrompt({
+    originalTask: "A coffee mug",
+    round: 2,
+    maxRounds: 3,
+    isRawScad: true,
+    sceneSummary: "Bounding Box: 10 x 10 x 10",
+    imageLabels: ["Front-Right 3/4 view", "Back-Left 3/4 view"],
+  });
+  assert.ok(visualPrompt.includes("VISUAL INSPECTION (Agent Step 2/3)"));
+  assert.ok(visualPrompt.includes("Goal: A coffee mug"));
+  assert.ok(visualPrompt.includes("1. Front-Right 3/4 view"));
+  assert.ok(visualPrompt.includes("Bounding Box: 10 x 10 x 10"));
+  assert.ok(visualPrompt.includes("DONE:"));
+
+  const errPrompt = buildAgenticInspectionPrompt({
+    round: 1,
+    maxRounds: 3,
+    isRawScad: false,
+    compileError: "ERROR: syntax error on line 4",
+  });
+  assert.ok(errPrompt.includes("BUILD / RUNTIME ERROR (Agent Step 1/3)"));
+  assert.ok(errPrompt.includes("ERROR: syntax error on line 4"));
+  assert.ok(errPrompt.includes("Markdown Patch format"));
+
+  const patchErrPrompt = buildAgenticInspectionPrompt({
+    round: 1,
+    maxRounds: 3,
+    isRawScad: true,
+    patchError: "Hunk #1 not found",
+  });
+  assert.ok(
+    patchErrPrompt.includes("PATCH APPLICATION ERROR (Agent Step 1/3)"),
+  );
+  assert.ok(patchErrPrompt.includes("Hunk #1 not found"));
 });

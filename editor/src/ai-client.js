@@ -549,3 +549,166 @@ export async function generateWithOpenAi({
     fellBackToTextOnly,
   };
 }
+export function stripImagesFromOlderTurns(messages, keepLastUserImages = 1) {
+  if (!Array.isArray(messages)) return [];
+  const keepCount = Math.max(0, Number(keepLastUserImages) || 0);
+  const userImageTurnIndices = [];
+
+  for (let i = 0; i < messages.length; i++) {
+    const msg = messages[i];
+    if (
+      msg?.role === "user" &&
+      Array.isArray(msg.content) &&
+      msg.content.some((part) => part?.type === "image_url")
+    ) {
+      userImageTurnIndices.push(i);
+    }
+  }
+
+  const keepSet = new Set(
+    keepCount > 0 ? userImageTurnIndices.slice(-keepCount) : [],
+  );
+
+  return messages.map((msg, idx) => {
+    if (keepSet.has(idx) || !Array.isArray(msg?.content)) {
+      return { ...msg };
+    }
+    const hadImages = msg.content.some((part) => part?.type === "image_url");
+    if (!hadImages) {
+      return { ...msg };
+    }
+    const textParts = msg.content.filter((part) => part?.type !== "image_url");
+    if (textParts.length === 0) {
+      return {
+        ...msg,
+        content: "[Earlier viewport screenshot omitted]",
+      };
+    }
+    if (textParts.every((part) => part?.type === "text")) {
+      return {
+        ...msg,
+        content: textParts.map((part) => part.text || "").join("\n"),
+      };
+    }
+    return {
+      ...msg,
+      content: textParts,
+    };
+  });
+}
+
+export function isAgenticApprovalResponse(rawText) {
+  const { content } = stripThinkBlocks(rawText);
+  const trimmed = content.replace(/\r\n/g, "\n").trim();
+  if (!trimmed) return false;
+  if (/^(`{3,}|~{3,})/m.test(trimmed)) return false;
+  if (/^<{5,9}(?:\s+SEARCH)?\s*$/im.test(trimmed)) return false;
+  if (/^###\s+\S+/m.test(trimmed)) return false;
+  return /^(?:DONE|APPROVED|NO_CHANGES|LGTM|LOOKS_GOOD)\b/i.test(trimmed);
+}
+
+export function parseAgenticFeedbackResponse(rawText) {
+  const { content, reasoning } = stripThinkBlocks(rawText);
+  const trimmed = content.replace(/\r\n/g, "\n").trim();
+  const done = isAgenticApprovalResponse(trimmed);
+  const summary = done
+    ? trimmed
+        .replace(
+          /^(?:DONE|APPROVED|NO_CHANGES|LGTM|LOOKS_GOOD)\s*[:\-–—]?\s*/i,
+          "",
+        )
+        .trim()
+    : "";
+  return {
+    done,
+    summary,
+    content: trimmed,
+    reasoning,
+  };
+}
+
+export function buildAgenticInspectionPrompt({
+  originalTask = "",
+  round = 1,
+  maxRounds = 3,
+  isRawScad = true,
+  isGodotRuntime = false,
+  sceneSummary = "",
+  compileError = "",
+  patchError = "",
+  logsText = "",
+  imageLabels = [],
+  visionDisabled = false,
+} = {}) {
+  const formatInstruction = isRawScad
+    ? "Output ONLY ONE ```openscad fenced code block using `<<<<<<< SEARCH` / `=======` / `>>>>>>> REPLACE` hunks (or the full updated OpenSCAD script if most of it changes)."
+    : "Output ONLY modified, added, or deleted files using the Markdown Patch format (`### exact/relative/filepath` with `<<<<<<< SEARCH` / `=======` / `>>>>>>> REPLACE` hunks or full updated files inside a single fenced code block per header).";
+
+  const cleanPatchErr = String(patchError || "").trim();
+  if (cleanPatchErr) {
+    return [
+      `=== PATCH APPLICATION ERROR (Agent Step ${round}/${maxRounds}) ===`,
+      `Your previous patch failed to apply cleanly:`,
+      cleanPatchErr,
+      ``,
+      `Please fix the SEARCH/REPLACE blocks (ensure each SEARCH block matches the current file verbatim) or output the full updated file(s).`,
+      formatInstruction,
+    ].join("\n");
+  }
+
+  const cleanCompileErr = String(compileError || "").trim();
+  if (cleanCompileErr) {
+    const runtimeName = isGodotRuntime
+      ? "Godot Web player"
+      : "OpenSCAD compiler";
+    return [
+      `=== BUILD / RUNTIME ERROR (Agent Step ${round}/${maxRounds}) ===`,
+      `The current version failed in ${runtimeName}:`,
+      cleanCompileErr,
+      logsText ? `\nRecent Logs:\n${logsText}` : "",
+      ``,
+      `Please diagnose and fix the error.`,
+      formatInstruction,
+    ]
+      .filter(Boolean)
+      .join("\n");
+  }
+
+  const sections = [
+    `=== VISUAL INSPECTION (Agent Step ${round}/${maxRounds}) ===`,
+  ];
+
+  if (originalTask) {
+    sections.push(`Goal: ${originalTask}`);
+  }
+
+  if (Array.isArray(imageLabels) && imageLabels.length > 0 && !visionDisabled) {
+    sections.push(
+      `Attached Rendered Viewport Views (${imageLabels.length}):\n` +
+        imageLabels.map((lbl, idx) => `${idx + 1}. ${lbl}`).join("\n"),
+    );
+  } else if (visionDisabled) {
+    sections.push(
+      "Note: Image attachments are disabled because the server/model rejected vision input. Rely on the code and scene metrics below.",
+    );
+  }
+
+  if (sceneSummary) {
+    sections.push(`Scene Metrics:\n${sceneSummary}`);
+  }
+
+  if (logsText) {
+    sections.push(`Runtime Logs:\n${logsText}`);
+  }
+
+  sections.push(
+    [
+      "Inspect the rendered result carefully against the goal:",
+      "- Check geometry, proportions, part alignment/connectivity (no floating, detached, or unintentionally intersecting parts), orientation, surface detail, and PBR material/color contrast.",
+      "- If the model already satisfies the goal well and needs no meaningful improvements, reply ONLY with: DONE: <brief 1-sentence summary> (with NO code blocks).",
+      `- Otherwise, briefly explain what visual or structural issues to fix, then apply improvements. ${formatInstruction}`,
+    ].join("\n"),
+  );
+
+  return sections.join("\n\n");
+}

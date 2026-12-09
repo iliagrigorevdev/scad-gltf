@@ -13,6 +13,9 @@ import {
   fetchOpenAiModels,
   unwrapMarkdownCodeResponse,
   generateWithOpenAi,
+  stripImagesFromOlderTurns,
+  parseAgenticFeedbackResponse,
+  buildAgenticInspectionPrompt,
 } from "./ai-client.js";
 import {
   extractFilesFromMarkdown,
@@ -107,6 +110,9 @@ const aiStreamCb = document.getElementById("ai-stream-cb");
 const aiAutoScreenshotCb = document.getElementById("ai-auto-screenshot-cb");
 const aiIncludeRefLabel = document.getElementById("ai-include-ref-label");
 const aiIncludeRefCb = document.getElementById("ai-include-ref-cb");
+const aiAgentCb = document.getElementById("ai-agent-cb");
+const aiAgentItersLabel = document.getElementById("ai-agent-iters-label");
+const aiAgentMaxItersEl = document.getElementById("ai-agent-max-iters");
 const aiSnapScreenshotBtn = document.getElementById("ai-snap-screenshot-btn");
 const aiAddImageBtn = document.getElementById("ai-add-image-btn");
 const aiImageFileInput = document.getElementById("ai-image-file-input");
@@ -241,6 +247,7 @@ let currentMesh = null;
 let currentGltfData = null;
 let currentAnimations = [];
 let isCompiling = false;
+let activeCompilePromise = null;
 let pendingCode = null;
 let captureNextFrame = false;
 let activeVideoRecorder = null;
@@ -275,6 +282,7 @@ let isGodotPlaying = false;
 let godotIframe = null;
 let godotRunToken = 0;
 let pendingGodotScreenshotResolvers = [];
+let pendingGodotStartWaiters = [];
 const godotScadCache = new Map();
 
 let isUeProject = false;
@@ -1470,6 +1478,7 @@ async function applyMdEditWithHistory({
   preserveName = true,
   fullReplace = false,
   toastSummary = null,
+  skipAutoRender = false,
 } = {}) {
   const prevState = {
     content: editorEl.value,
@@ -1497,7 +1506,7 @@ async function applyMdEditWithHistory({
     editorEl.setSelectionRange(0, 0);
     editorEl.scrollTop = 0;
     syncEditorBackdropScroll();
-    if (autoRenderCb.checked && !isGodotPlaying) {
+    if (!skipAutoRender && autoRenderCb.checked && !isGodotPlaying) {
       compileAndRender(getEditorContent());
     }
     if (fullReplace) {
@@ -1538,7 +1547,12 @@ async function applyMdEditWithHistory({
   showMdPatchToast(summary, appliedItems);
 
   const hasScadChange = appliedItems.some((i) => isScadFilePath(i.targetPath));
-  if (hasScadChange && autoRenderCb.checked && !isGodotPlaying) {
+  if (
+    !skipAutoRender &&
+    hasScadChange &&
+    autoRenderCb.checked &&
+    !isGodotPlaying
+  ) {
     compileAndRender(getEditorContent());
   }
 }
@@ -1748,6 +1762,21 @@ function loadAiSettings() {
   }
 }
 
+function getAgentMaxItersValue() {
+  const parsed = parseInt(
+    aiAgentMaxItersEl ? aiAgentMaxItersEl.value : "3",
+    10,
+  );
+  if (!Number.isFinite(parsed)) return 3;
+  return Math.max(1, Math.min(8, parsed));
+}
+
+function syncAgentModeUi() {
+  if (aiAgentItersLabel && aiAgentCb) {
+    aiAgentItersLabel.style.display = aiAgentCb.checked ? "flex" : "none";
+  }
+}
+
 function saveAiSettings() {
   try {
     const isSettingsOpen =
@@ -1761,6 +1790,8 @@ function saveAiSettings() {
         stream: aiStreamCb ? aiStreamCb.checked : true,
         autoScreenshot: aiAutoScreenshotCb ? aiAutoScreenshotCb.checked : false,
         includeRef: aiIncludeRefCb ? aiIncludeRefCb.checked : false,
+        agentMode: aiAgentCb ? aiAgentCb.checked : false,
+        agentMaxIters: getAgentMaxItersValue(),
         settingsOpen: isSettingsOpen,
       }),
     );
@@ -1807,6 +1838,8 @@ function setAiGeneratingState(running) {
   if (aiFetchModelsBtn) aiFetchModelsBtn.disabled = aiGenerating;
   if (aiSnapScreenshotBtn) aiSnapScreenshotBtn.disabled = aiGenerating;
   if (aiAddImageBtn) aiAddImageBtn.disabled = aiGenerating;
+  if (aiAgentCb) aiAgentCb.disabled = aiGenerating;
+  if (aiAgentMaxItersEl) aiAgentMaxItersEl.disabled = aiGenerating;
   if (aiStopBtn) aiStopBtn.style.display = aiGenerating ? "flex" : "none";
 }
 
@@ -1855,6 +1888,14 @@ function getAiReferenceFilesFromEditor() {
     if (aiIncludeRefCb && typeof saved.includeRef === "boolean") {
       aiIncludeRefCb.checked = saved.includeRef;
     }
+    if (aiAgentCb && typeof saved.agentMode === "boolean") {
+      aiAgentCb.checked = saved.agentMode;
+    }
+    if (aiAgentMaxItersEl && saved.agentMaxIters !== undefined) {
+      aiAgentMaxItersEl.value = String(
+        Math.max(1, Math.min(8, parseInt(saved.agentMaxIters, 10) || 3)),
+      );
+    }
     const defaultOpen = !saved.baseUrl;
     setAiSettingsVisible(
       typeof saved.settingsOpen === "boolean"
@@ -1865,6 +1906,11 @@ function getAiReferenceFilesFromEditor() {
     if (aiBaseUrlEl) aiBaseUrlEl.value = "http://localhost:11434/v1";
     setAiSettingsVisible(true);
   }
+  syncAgentModeUi();
+
+  if (aiAgentCb) {
+    aiAgentCb.addEventListener("change", syncAgentModeUi);
+  }
 
   for (const el of [
     aiBaseUrlEl,
@@ -1873,6 +1919,8 @@ function getAiReferenceFilesFromEditor() {
     aiStreamCb,
     aiAutoScreenshotCb,
     aiIncludeRefCb,
+    aiAgentCb,
+    aiAgentMaxItersEl,
   ]) {
     if (el) {
       el.addEventListener("change", saveAiSettings);
@@ -2165,6 +2213,322 @@ if (promptDescEl) {
   });
 }
 
+function buildAgenticSceneSummary() {
+  if (!currentMesh) return "";
+  const box = computeModelBounds(currentMesh, currentAnimations);
+  const parts = [];
+  if (box && !box.isEmpty()) {
+    const size = new THREE.Vector3();
+    box.getSize(size);
+    parts.push(
+      `Bounding Box (glTF Y-up: W x H x D): ${size.x.toFixed(2)} x ${size.y.toFixed(2)} x ${size.z.toFixed(2)} (min=[${box.min.x.toFixed(2)}, ${box.min.y.toFixed(2)}, ${box.min.z.toFixed(2)}], max=[${box.max.x.toFixed(2)}, ${box.max.y.toFixed(2)}, ${box.max.z.toFixed(2)}])`,
+    );
+  }
+  const tree = sceneInspector.getTreeData?.();
+  if (tree?.stats) {
+    parts.push(
+      `Scene Stats: ${tree.stats.totalMeshes} mesh(es), ${tree.stats.totalTriangles} triangles, ${tree.stats.totalLights} light(s), ${tree.stats.totalCameras} camera(s)`,
+    );
+  }
+  if (currentAnimations.length > 0) {
+    parts.push(
+      `Animations (${currentAnimations.length}): ${currentAnimations.map((a) => `${a.name || "Clip"} (${(a.duration || 0).toFixed(2)}s)`).join(", ")}`,
+    );
+  }
+  return parts.join("\n");
+}
+
+function captureAgenticViewportSnapshots() {
+  if (isGodotPlaying) {
+    return captureGodotScreenshotDataUrl().then(async (rawUrl) => {
+      if (!rawUrl) return [];
+      const dataUrl = await resizeImageDataUrl(rawUrl, 1024);
+      return dataUrl ? [{ label: "Godot Runtime Viewport", dataUrl }] : [];
+    });
+  }
+
+  if (!currentMesh || !renderer || !renderer.domElement) {
+    return Promise.resolve([]);
+  }
+
+  const worldBox = computeModelBounds(currentMesh, currentAnimations);
+  if (!worldBox || worldBox.isEmpty()) {
+    return Promise.resolve([]);
+  }
+
+  const savedPos = camera.position.clone();
+  const savedQuat = camera.quaternion.clone();
+  const savedNear = camera.near;
+  const savedFar = camera.far;
+  const savedTarget = controls.target.clone();
+  const savedControlsEnabled = controls.enabled;
+  const savedActiveCamera = activeCamera;
+  const savedRenderPassCam = renderPass.camera;
+  const savedFog = scene.fog;
+  const savedDirPos = dirLight.position.clone();
+  const wasPathTracing = Boolean(
+    pathTracingCb && pathTracingCb.checked && viewerCtx.pathTracer,
+  );
+
+  const center = worldBox.getCenter(new THREE.Vector3());
+  const size = worldBox.getSize(new THREE.Vector3());
+  const maxDim = Math.max(size.x, size.y, size.z) || 10;
+  const fov = camera.fov * (Math.PI / 180);
+  let distance = maxDim / (2 * Math.tan(fov / 2));
+  if (camera.aspect < 1) distance /= camera.aspect;
+  distance *= 1.55;
+
+  const viewSpecs = [
+    { label: "Front-Right 3/4 view", dir: [0.8, 0.7, -0.8] },
+    { label: "Back-Left 3/4 view", dir: [-0.85, 0.55, 0.85] },
+    { label: "Top-Front view", dir: [0.0, 1.15, -0.45] },
+  ];
+
+  const snapshots = [];
+
+  try {
+    activeCamera = camera;
+    renderPass.camera = camera;
+    controls.enabled = false;
+    camera.near = Math.max(0.01, maxDim * 0.01);
+    camera.far = Math.max(2000, distance * 10);
+    camera.updateProjectionMatrix();
+    sceneInspector.setHighlightVisible(false);
+    if (wasPathTracing) {
+      viewerCtx.applyPathTracingBackground(false);
+    }
+    viewerCtx.syncEnvironmentVisibility({
+      isPathTracing: false,
+      showGrid: true,
+      sceneHasLights,
+      useCustomLights: lightsCb ? lightsCb.checked : true,
+    });
+
+    for (const spec of viewSpecs) {
+      const offset = new THREE.Vector3(
+        spec.dir[0],
+        spec.dir[1],
+        spec.dir[2],
+      ).multiplyScalar(distance);
+      camera.position.copy(center).add(offset);
+      camera.lookAt(center);
+      controls.target.copy(center);
+      camera.updateMatrixWorld(true);
+      viewerCtx.render();
+      snapshots.push({
+        label: spec.label,
+        dataUrl: resizeCanvasToPngDataUrl(renderer.domElement, 768),
+      });
+    }
+  } finally {
+    camera.position.copy(savedPos);
+    camera.quaternion.copy(savedQuat);
+    camera.near = savedNear;
+    camera.far = savedFar;
+    camera.updateProjectionMatrix();
+    controls.target.copy(savedTarget);
+    controls.enabled = savedControlsEnabled;
+    activeCamera = savedActiveCamera;
+    renderPass.camera = savedRenderPassCam;
+    scene.fog = savedFog;
+    dirLight.position.copy(savedDirPos);
+    controls.update();
+    if (wasPathTracing) {
+      viewerCtx.applyPathTracingBackground(true);
+    }
+    syncMainEnvironmentVisibility();
+    sceneInspector.setHighlightVisible(!wasPathTracing);
+    viewerCtx.render();
+  }
+
+  return Promise.resolve(snapshots);
+}
+
+async function applyAiRefinementOutput({
+  rawOutput,
+  currentContent,
+  snapshotLabel,
+  toastPrefix = "🩹 Refined",
+  modelUsed = "",
+  fallbackSuffix = "",
+  openModalOnFailure = true,
+  skipAutoRender = false,
+} = {}) {
+  const ctx = getMdFilesContext(currentContent);
+  const currentIsRawScad = !ctx.isMd || ctx.allFiles.length === 0;
+
+  if (currentIsRawScad) {
+    const baseScadName = stripModelExtension(getDownloadName()) || "main";
+    const targetScadName = `${baseScadName}.scad`;
+    const analysis = analyzeScadPatch(currentContent, rawOutput, {
+      targetPath: targetScadName,
+    });
+    const item = analysis.items[0];
+
+    if (!item || item.action === "error") {
+      const errDetail = item?.error || "Patch requires manual review.";
+      if (openModalOnFailure) {
+        if (tabEditorBtn) tabEditorBtn.click();
+        openPatchModal({
+          initialPatchText: rawOutput,
+          clipboardNotice:
+            "AI refinement could not be applied automatically. Review or edit the patch below.",
+        });
+        setAiStatus("Review Patch", "error", errDetail, true);
+      }
+      return { ok: false, unchanged: false, patchError: errDetail };
+    }
+
+    if (item.action === "unchanged") {
+      return {
+        ok: true,
+        unchanged: true,
+        summary: "AI output matches current SCAD.",
+      };
+    }
+
+    await applyMdEditWithHistory({
+      nextContent: item.newContent,
+      appliedItems: [item],
+      snapshotLabel,
+      preserveName: true,
+      skipAutoRender,
+      toastSummary: `${toastPrefix} ${item.targetPath}${modelUsed ? ` (${modelUsed})` : ""}`,
+    });
+    return {
+      ok: true,
+      unchanged: false,
+      summary: `Updated ${item.targetPath}${fallbackSuffix}.`,
+    };
+  }
+
+  const analysis = analyzeMarkdownPatch(currentContent, rawOutput, {
+    existingFilesMap: ctx.filesMap,
+  });
+  const hasErrors = analysis.items.some((i) => i.action === "error");
+
+  if (analysis.items.length === 0 || hasErrors) {
+    const errSummary = hasErrors
+      ? analysis.items
+          .filter((i) => i.action === "error")
+          .map((i) => `${i.targetPath}: ${i.error}`)
+          .join("\n")
+      : "No ### filepath blocks detected in AI response.";
+    if (openModalOnFailure) {
+      if (tabEditorBtn) tabEditorBtn.click();
+      openPatchModal({
+        initialPatchText: rawOutput,
+        clipboardNotice: hasErrors
+          ? "Some AI patch hunks failed to match cleanly. Review or edit below."
+          : "No ### filepath blocks detected in AI response. Choose a mode or edit below.",
+      });
+      setAiStatus(
+        "Review Patch",
+        "error",
+        hasErrors
+          ? "Patch had unmatched hunks — opened Patcher."
+          : "No ### filepath blocks detected — opened Patcher.",
+        true,
+      );
+    }
+    return { ok: false, unchanged: false, patchError: errSummary };
+  }
+
+  if (analysis.isLikelyFullProjectReplacement) {
+    const unwrapped = unwrapMarkdownCodeResponse(rawOutput, {
+      isRawScad: false,
+    });
+    await applyMdEditWithHistory({
+      nextContent: unwrapped,
+      snapshotLabel,
+      preserveName: true,
+      fullReplace: true,
+      skipAutoRender,
+      toastSummary: `${toastPrefix} project${modelUsed ? ` (${modelUsed})` : ""}`,
+    });
+    return {
+      ok: true,
+      unchanged: false,
+      summary: `Replaced project with AI output${fallbackSuffix}.`,
+    };
+  }
+
+  const { updatedMd, appliedItems } = applyMarkdownPatchPlan(
+    currentContent,
+    analysis.items,
+  );
+
+  if (appliedItems.length === 0) {
+    return {
+      ok: true,
+      unchanged: true,
+      summary: "AI patch resulted in no changes.",
+    };
+  }
+
+  await applyMdEditWithHistory({
+    nextContent: updatedMd,
+    appliedItems,
+    snapshotLabel,
+    preserveName: true,
+    skipAutoRender,
+  });
+  return {
+    ok: true,
+    unchanged: false,
+    summary: `Applied AI patch to ${appliedItems.length} file(s)${fallbackSuffix}.`,
+  };
+}
+
+async function evaluateCurrentEditorForAgent(signal) {
+  const code = getEditorContent();
+  const godotProject = parseGodotMarkdownProject(code);
+  if (godotProject && isGodotPlaying) {
+    const runRes = await launchGodotProjectAndWait(godotProject, signal);
+    const shots = runRes.ok ? await captureAgenticViewportSnapshots() : [];
+    const logsText = runRes.logsText || "";
+    const hasLogErrors = /\[ERR\]|SCRIPT ERROR|ERROR:/i.test(logsText);
+    return {
+      isRawScad: false,
+      isGodotRuntime: true,
+      compileError: runRes.ok
+        ? hasLogErrors
+          ? "Godot runtime reported errors in logs."
+          : ""
+        : runRes.error || "Godot failed to start.",
+      logsText: logsText.slice(-2000),
+      sceneSummary: "",
+      snapshots: shots,
+    };
+  }
+
+  const compileRes = await compileAndRenderForAgent(code);
+  const ctx = getMdFilesContext(code);
+  const currentIsRawScad = !ctx.isMd || ctx.allFiles.length === 0;
+
+  if (!compileRes.ok) {
+    return {
+      isRawScad: currentIsRawScad,
+      isGodotRuntime: false,
+      compileError: compileRes.error || "OpenSCAD compilation failed.",
+      logsText: "",
+      sceneSummary: "",
+      snapshots: [],
+    };
+  }
+
+  const snapshots = await captureAgenticViewportSnapshots();
+  const sceneSummary = buildAgenticSceneSummary();
+  return {
+    isRawScad: currentIsRawScad,
+    isGodotRuntime: false,
+    compileError: "",
+    logsText: "",
+    sceneSummary,
+    snapshots,
+  };
+}
+
 async function runEditorAiRequest(mode) {
   if (aiGenerating) return;
 
@@ -2172,6 +2536,8 @@ async function runEditorAiRequest(mode) {
   const apiKey = aiApiKeyEl ? aiApiKeyEl.value : "";
   const model = aiModelEl ? aiModelEl.value.trim() : "";
   const stream = aiStreamCb ? aiStreamCb.checked : true;
+  const agentMode = Boolean(aiAgentCb && aiAgentCb.checked);
+  const maxAgentRounds = getAgentMaxItersValue();
   const desc = promptDescEl ? promptDescEl.value.trim() : "";
   const projectContent = getEditorContent();
 
@@ -2260,22 +2626,15 @@ async function runEditorAiRequest(mode) {
       ? ` with ${imagesToSend.length} image${imagesToSend.length === 1 ? "" : "s"}`
       : "";
 
-  setAiStatus(
-    mode === "refine" ? "Refining..." : "Generating...",
-    "running",
-    `Sending request${imageNote} to ${model || "server"}...`,
-  );
-
-  let latestReasoning = "";
-  let latestContent = "";
-
-  try {
-    const result = await generateWithOpenAi({
+  const runStreamingTurn = async (turnMessages, turnImages, badgeLabel) => {
+    let latestReasoning = "";
+    let latestContent = "";
+    return generateWithOpenAi({
       baseUrl,
       apiKey,
       model,
-      messages,
-      images: imagesToSend,
+      messages: turnMessages,
+      images: turnImages,
       stream,
       signal: aiAbortController.signal,
       onFallbackTextOnly: () => {
@@ -2288,7 +2647,7 @@ async function runEditorAiRequest(mode) {
       onReasoning: (_chunk, fullReasoning) => {
         latestReasoning = fullReasoning;
         setAiStatus(
-          "Thinking...",
+          badgeLabel,
           "running",
           `Reasoning (${fullReasoning.length} chars)...`,
         );
@@ -2297,32 +2656,57 @@ async function runEditorAiRequest(mode) {
       onDelta: (_chunk, fullContent) => {
         latestContent = fullContent;
         setAiStatus(
-          "Streaming...",
+          badgeLabel,
           "running",
           `Receiving response (${fullContent.length} chars)...`,
         );
         updateAiStreamPreview(latestReasoning, latestContent);
       },
     });
+  };
 
-    updateAiStreamPreview(result.reasoning, result.content);
+  setAiStatus(
+    agentMode
+      ? `Agent 0/${maxAgentRounds}`
+      : mode === "refine"
+        ? "Refining..."
+        : "Generating...",
+    "running",
+    `Sending request${imageNote} to ${model || "server"}...`,
+  );
+
+  try {
+    const initialResult = await runStreamingTurn(
+      messages,
+      imagesToSend,
+      agentMode
+        ? `Agent 0/${maxAgentRounds}`
+        : mode === "refine"
+          ? "Refining..."
+          : "Generating...",
+    );
+
+    updateAiStreamPreview(initialResult.reasoning, initialResult.content);
 
     if (hadManualScreenshots) {
       aiAttachedScreenshots = [];
       renderAttachedScreenshots();
     }
 
-    if (!result.content || !result.content.trim()) {
+    if (!initialResult.content || !initialResult.content.trim()) {
       setAiStatus("Empty", "error", "AI returned an empty response.", true);
       return;
     }
 
-    const fallbackSuffix = result.fellBackToTextOnly
-      ? " (text-only fallback)"
-      : "";
+    let visionDisabled = Boolean(initialResult.fellBackToTextOnly);
+    const fallbackSuffix = visionDisabled ? " (text-only fallback)" : "";
+
+    let lastPatchError = "";
+    let needsFinalCompile = false;
+    let initialSummary = "";
 
     if (mode === "generate") {
-      const nextContent = unwrapMarkdownCodeResponse(result.content, {
+      const nextContent = unwrapMarkdownCodeResponse(initialResult.content, {
         isRawScad,
       });
       if (!nextContent.trim()) {
@@ -2335,139 +2719,204 @@ async function runEditorAiRequest(mode) {
         return;
       }
 
-      if (isGodotPlaying) stopGodotPlayer({ skipCompile: true });
+      if (isGodotPlaying && !agentMode) stopGodotPlayer({ skipCompile: true });
       await applyMdEditWithHistory({
         nextContent,
         snapshotLabel: "Before AI generate",
         preserveName: false,
         fullReplace: true,
-        toastSummary: `✨ Generated${result.model ? ` (${result.model})` : ""}`,
+        skipAutoRender: agentMode,
+        toastSummary: `✨ Generated${initialResult.model ? ` (${initialResult.model})` : ""}`,
       });
+      initialSummary = `Applied generated ${isRawScad ? "OpenSCAD model" : "project"} (${nextContent.split("\n").length} lines)${fallbackSuffix}.`;
+      needsFinalCompile = true;
+    } else {
+      const applyRes = await applyAiRefinementOutput({
+        rawOutput: initialResult.content,
+        currentContent: projectContent,
+        snapshotLabel: "Before AI refine",
+        toastPrefix: "🩹 Refined",
+        modelUsed: initialResult.model,
+        fallbackSuffix,
+        openModalOnFailure: !agentMode,
+        skipAutoRender: agentMode,
+      });
+
+      if (!applyRes.ok) {
+        if (!agentMode) return;
+        lastPatchError = applyRes.patchError;
+      } else if (applyRes.unchanged && !agentMode) {
+        setAiStatus("No Changes", "success", applyRes.summary);
+        return;
+      } else {
+        initialSummary = applyRes.summary;
+        needsFinalCompile = !applyRes.unchanged;
+      }
+    }
+
+    if (!agentMode) {
       if (tabEditorBtn) tabEditorBtn.click();
       setAiStatus(
-        "Done",
+        mode === "refine" ? "Refined" : "Done",
         "success",
-        `Applied generated ${isRawScad ? "OpenSCAD model" : "project"} (${nextContent.split("\n").length} lines)${fallbackSuffix}.`,
+        initialSummary,
       );
       return;
     }
 
-    // Refinement mode
-    const ctx = getMdFilesContext(projectContent);
-    const currentIsRawScad = !ctx.isMd || ctx.allFiles.length === 0;
+    // --- Agentic Visual Inspection & Improvement Loop ---
+    const conversationMessages = [
+      ...stripImagesFromOlderTurns(messages, 0),
+      { role: "assistant", content: initialResult.content },
+    ];
 
-    if (currentIsRawScad) {
-      const baseScadName = stripModelExtension(getDownloadName()) || "main";
-      const targetScadName = `${baseScadName}.scad`;
-      const analysis = analyzeScadPatch(projectContent, result.content, {
-        targetPath: targetScadName,
-      });
-      const item = analysis.items[0];
+    let completedRounds = 0;
+    let finalMessage = initialSummary;
+    let stoppedReason = "max_rounds";
 
-      if (!item || item.action === "error") {
-        if (tabEditorBtn) tabEditorBtn.click();
-        openPatchModal({
-          initialPatchText: result.content,
-          clipboardNotice:
-            "AI refinement could not be applied automatically. Review or edit the patch below.",
-        });
+    for (let round = 1; round <= maxAgentRounds; round++) {
+      if (aiAbortController.signal.aborted) {
+        throw new DOMException("Aborted", "AbortError");
+      }
+
+      let evalResult = null;
+      if (!lastPatchError) {
         setAiStatus(
-          "Review Patch",
-          "error",
-          item?.error || "Patch requires manual review.",
-          true,
+          `Agent ${round}/${maxAgentRounds}`,
+          "running",
+          "Compiling & capturing multi-angle viewport feedback...",
         );
-        return;
+        evalResult = await evaluateCurrentEditorForAgent(
+          aiAbortController.signal,
+        );
+        needsFinalCompile = false;
+
+        if (visionDisabled && !evalResult.compileError) {
+          stoppedReason = "no_vision";
+          finalMessage =
+            "Compiled cleanly (text-only model; visual inspection skipped).";
+          break;
+        }
       }
 
-      if (item.action === "unchanged") {
-        setAiStatus("No Changes", "success", "AI output matches current SCAD.");
-        return;
+      const ctx = getMdFilesContext(getEditorContent());
+      const currentIsRawScad = !ctx.isMd || ctx.allFiles.length === 0;
+
+      const inspectionPrompt = buildAgenticInspectionPrompt({
+        originalTask: desc,
+        round,
+        maxRounds: maxAgentRounds,
+        isRawScad: evalResult ? evalResult.isRawScad : currentIsRawScad,
+        isGodotRuntime: Boolean(evalResult?.isGodotRuntime),
+        sceneSummary: evalResult?.sceneSummary || "",
+        compileError: evalResult?.compileError || "",
+        patchError: lastPatchError,
+        logsText: evalResult?.logsText || "",
+        imageLabels: (evalResult?.snapshots || []).map((s) => s.label),
+        visionDisabled,
+      });
+
+      const prunedHistory = stripImagesFromOlderTurns(conversationMessages, 0);
+      prunedHistory.push({ role: "user", content: inspectionPrompt });
+
+      const roundImages =
+        !visionDisabled && !lastPatchError && !evalResult?.compileError
+          ? (evalResult?.snapshots || []).map((s) => s.dataUrl)
+          : [];
+
+      const imgNote =
+        roundImages.length > 0
+          ? ` with ${roundImages.length} view(s)`
+          : lastPatchError || evalResult?.compileError
+            ? " with error feedback"
+            : "";
+
+      setAiStatus(
+        `Agent ${round}/${maxAgentRounds}`,
+        "running",
+        `Inspecting & improving${imgNote}...`,
+      );
+
+      const roundResult = await runStreamingTurn(
+        prunedHistory,
+        roundImages,
+        `Agent ${round}/${maxAgentRounds}`,
+      );
+
+      if (roundResult.fellBackToTextOnly) {
+        visionDisabled = true;
       }
 
-      await applyMdEditWithHistory({
-        nextContent: item.newContent,
-        appliedItems: [item],
-        snapshotLabel: "Before AI refine",
-        preserveName: true,
-        toastSummary: `🩹 Refined ${item.targetPath}${result.model ? ` (${result.model})` : ""}`,
-      });
-      if (tabEditorBtn) tabEditorBtn.click();
-      setAiStatus(
-        "Refined",
-        "success",
-        `Updated ${item.targetPath}${fallbackSuffix}.`,
+      updateAiStreamPreview(roundResult.reasoning, roundResult.content);
+      conversationMessages.length = 0;
+      conversationMessages.push(
+        ...stripImagesFromOlderTurns(prunedHistory, 0),
+        { role: "assistant", content: roundResult.content },
       );
-      return;
+
+      if (!roundResult.content || !roundResult.content.trim()) {
+        stoppedReason = "empty";
+        finalMessage = `Stopped at step ${round}/${maxAgentRounds}: AI returned empty response.`;
+        break;
+      }
+
+      const parsed = parseAgenticFeedbackResponse(roundResult.content);
+      if (parsed.done) {
+        completedRounds = round;
+        stoppedReason = "approved";
+        finalMessage =
+          parsed.summary ||
+          `AI approved the model after ${round} inspection step(s).`;
+        break;
+      }
+
+      const applyRes = await applyAiRefinementOutput({
+        rawOutput: roundResult.content,
+        currentContent: getEditorContent(),
+        snapshotLabel: `Before AI agent step ${round}`,
+        toastPrefix: `🤖 Agent ${round}`,
+        modelUsed: roundResult.model,
+        fallbackSuffix: visionDisabled ? " (text-only)" : "",
+        openModalOnFailure: false,
+        skipAutoRender: true,
+      });
+
+      completedRounds = round;
+
+      if (!applyRes.ok) {
+        lastPatchError = applyRes.patchError;
+        finalMessage = `Step ${round} patch failed; retrying...`;
+        continue;
+      }
+
+      lastPatchError = "";
+      if (applyRes.unchanged) {
+        stoppedReason = "unchanged";
+        finalMessage = `No further changes proposed at step ${round}/${maxAgentRounds}.`;
+        break;
+      }
+
+      needsFinalCompile = true;
+      finalMessage = applyRes.summary;
     }
 
-    // Multi-file Markdown refinement
-    const analysis = analyzeMarkdownPatch(projectContent, result.content, {
-      existingFilesMap: ctx.filesMap,
-    });
-    const hasErrors = analysis.items.some((i) => i.action === "error");
-
-    if (analysis.items.length === 0 || hasErrors) {
-      if (tabEditorBtn) tabEditorBtn.click();
-      openPatchModal({
-        initialPatchText: result.content,
-        clipboardNotice: hasErrors
-          ? "Some AI patch hunks failed to match cleanly. Review or edit below."
-          : "No ### filepath blocks detected in AI response. Choose a mode or edit below.",
-      });
+    if (needsFinalCompile) {
       setAiStatus(
-        "Review Patch",
-        "error",
-        hasErrors
-          ? "Patch had unmatched hunks — opened Patcher."
-          : "No ### filepath blocks detected — opened Patcher.",
-        true,
+        "Compiling...",
+        "running",
+        "Rendering final agentic update...",
       );
-      return;
+      await evaluateCurrentEditorForAgent(aiAbortController.signal);
     }
 
-    if (analysis.isLikelyFullProjectReplacement) {
-      const unwrapped = unwrapMarkdownCodeResponse(result.content, {
-        isRawScad: false,
-      });
-      await applyMdEditWithHistory({
-        nextContent: unwrapped,
-        snapshotLabel: "Before AI refine",
-        preserveName: true,
-        fullReplace: true,
-        toastSummary: `🩹 Replaced project${result.model ? ` (${result.model})` : ""}`,
-      });
-      if (tabEditorBtn) tabEditorBtn.click();
-      setAiStatus(
-        "Refined",
-        "success",
-        `Replaced project with AI output${fallbackSuffix}.`,
-      );
-      return;
-    }
-
-    const { updatedMd, appliedItems } = applyMarkdownPatchPlan(
-      projectContent,
-      analysis.items,
-    );
-
-    if (appliedItems.length === 0) {
-      setAiStatus("No Changes", "success", "AI patch resulted in no changes.");
-      return;
-    }
-
-    await applyMdEditWithHistory({
-      nextContent: updatedMd,
-      appliedItems,
-      snapshotLabel: "Before AI refine",
-      preserveName: true,
-    });
     if (tabEditorBtn) tabEditorBtn.click();
-    setAiStatus(
-      "Refined",
-      "success",
-      `Applied AI patch to ${appliedItems.length} file(s)${fallbackSuffix}.`,
-    );
+    const badgeText =
+      stoppedReason === "approved"
+        ? `Done (${completedRounds}/${maxAgentRounds})`
+        : stoppedReason === "no_vision"
+          ? "Compiled"
+          : `Done (${completedRounds || maxAgentRounds} steps)`;
+    setAiStatus(badgeText, "success", finalMessage);
   } catch (err) {
     if (err?.name === "AbortError") {
       setAiStatus("Stopped", "", "Generation stopped by user.");
@@ -2494,8 +2943,18 @@ async function fetchDependenciesWrapper(code) {
   return fetchDependencies(code, currentBackendUrl, null);
 }
 
+async function compileAndRenderForAgent(scadCode) {
+  while (isCompiling && activeCompilePromise) {
+    try {
+      await activeCompilePromise;
+    } catch {}
+  }
+  pendingCode = null;
+  return compileAndRender(scadCode);
+}
+
 async function compileAndRender(scadCode) {
-  if (typeof scadCode !== "string") return;
+  if (typeof scadCode !== "string") return { ok: true, skipped: true };
 
   const mdCtx = syncMdFilesUi(scadCode);
   const godotProject = mdCtx.godotProject;
@@ -2520,11 +2979,11 @@ async function compileAndRender(scadCode) {
 
     if (isEmbedMode && !isGodotPlaying) {
       launchGodotProject(godotProject);
-      return;
+      return { ok: true, skipped: true };
     }
 
     if (isGodotPlaying) {
-      return;
+      return { ok: true, skipped: true };
     }
   } else {
     isGodotProject = false;
@@ -2535,12 +2994,12 @@ async function compileAndRender(scadCode) {
   }
 
   if (isGodotPlaying) {
-    return;
+    return { ok: true, skipped: true };
   }
 
   if (isCompiling) {
     pendingCode = scadCode;
-    return;
+    return { ok: true, pending: true };
   }
 
   const forceNameOverride = pendingForceNameOverride;
@@ -2553,7 +3012,7 @@ async function compileAndRender(scadCode) {
     clearCurrentMesh();
     lastRenderTimeText = "";
     if (renderTimeEl) renderTimeEl.style.display = "none";
-    return;
+    return { ok: true, skipped: true };
   }
 
   let entryCode = scadCode;
@@ -2594,7 +3053,7 @@ async function compileAndRender(scadCode) {
           forceNameOverride,
         );
       }
-      return;
+      return { ok: true, skipped: true };
     }
   }
 
@@ -2624,44 +3083,52 @@ async function compileAndRender(scadCode) {
 
   const startTime = performance.now();
 
-  try {
-    const additionalFiles = await fetchDependenciesWrapper(entryCode);
-    if (isGodotPlaying) return;
-    Object.assign(additionalFiles, extractedAdditionalFiles);
+  const runPromise = (async () => {
+    try {
+      const additionalFiles = await fetchDependenciesWrapper(entryCode);
+      if (isGodotPlaying) return { ok: true, skipped: true };
+      Object.assign(additionalFiles, extractedAdditionalFiles);
 
-    const opts = {
-      wasmUrl: wasmUrl,
-      additionalFiles: additionalFiles,
-    };
+      const opts = {
+        wasmUrl: wasmUrl,
+        additionalFiles: additionalFiles,
+      };
 
-    const gltfData = await convertScadToGltf(entryCode, opts);
-    if (isGodotPlaying) return;
-    currentGltfData = gltfData;
-    await rebuildSceneFromGLTF(currentGltfData);
-    if (isGodotPlaying) return;
+      const gltfData = await convertScadToGltf(entryCode, opts);
+      if (isGodotPlaying) return { ok: true, skipped: true };
+      currentGltfData = gltfData;
+      await rebuildSceneFromGLTF(currentGltfData);
+      if (isGodotPlaying) return { ok: true, skipped: true };
 
-    const endTime = performance.now();
-    lastRenderTimeText = `Rendered in ${((endTime - startTime) / 1000).toFixed(2)}s`;
-    if (renderTimeEl) {
-      renderTimeEl.innerText = lastRenderTimeText;
-    }
-    maybeCreateAutoVersion("Rendered");
-  } catch (e) {
-    console.error(e);
-    lastRenderTimeText = "Compilation failed";
-    if (renderTimeEl && !isGodotPlaying) {
-      renderTimeEl.innerText = lastRenderTimeText;
-    }
-  } finally {
-    isCompiling = false;
-    if (pendingCode !== null) {
-      const codeToCompile = pendingCode;
-      pendingCode = null;
-      if (!isGodotPlaying) {
-        compileAndRender(codeToCompile);
+      const endTime = performance.now();
+      lastRenderTimeText = `Rendered in ${((endTime - startTime) / 1000).toFixed(2)}s`;
+      if (renderTimeEl) {
+        renderTimeEl.innerText = lastRenderTimeText;
+      }
+      maybeCreateAutoVersion("Rendered");
+      return { ok: true, error: null };
+    } catch (e) {
+      console.error(e);
+      lastRenderTimeText = "Compilation failed";
+      if (renderTimeEl && !isGodotPlaying) {
+        renderTimeEl.innerText = lastRenderTimeText;
+      }
+      return { ok: false, error: e?.message || String(e) };
+    } finally {
+      isCompiling = false;
+      activeCompilePromise = null;
+      if (pendingCode !== null) {
+        const codeToCompile = pendingCode;
+        pendingCode = null;
+        if (!isGodotPlaying) {
+          compileAndRender(codeToCompile);
+        }
       }
     }
-  }
+  })();
+
+  activeCompilePromise = runPromise;
+  return runPromise;
 }
 
 function updateRenderButtonVisibility(scadViewerVisible = !isGodotPlaying) {
@@ -3251,11 +3718,21 @@ function flushPendingGodotScreenshots(dataUrl = null) {
   }
 }
 
+function flushPendingGodotStartWaiters(result) {
+  if (pendingGodotStartWaiters.length === 0) return;
+  const waiters = pendingGodotStartWaiters;
+  pendingGodotStartWaiters = [];
+  for (const resolve of waiters) {
+    resolve(result);
+  }
+}
+
 function stopGodotPlayer(options = {}) {
   const { skipCompile = false } = options;
   godotRunToken++;
   isGodotPlaying = false;
   flushPendingGodotScreenshots(null);
+  flushPendingGodotStartWaiters({ ok: false, error: "Godot player stopped." });
   if (godotIframe) {
     godotIframe.remove();
     godotIframe = null;
@@ -3359,6 +3836,7 @@ async function launchGodotProject(project) {
         );
       } else if (data.type === "GODOT_STARTED") {
         if (godotStatusOverlay) godotStatusOverlay.style.display = "none";
+        flushPendingGodotStartWaiters({ ok: true, error: "" });
       } else if (data.type === "GODOT_LOG") {
         appendGodotLog(data.text, data.level);
       } else if (data.type === "GODOT_ERROR") {
@@ -3367,6 +3845,10 @@ async function launchGodotProject(project) {
           godotStatusOverlay.innerText = `Godot Error:\n${data.message}`;
         }
         appendGodotLog(data.message, "error");
+        flushPendingGodotStartWaiters({
+          ok: false,
+          error: data.message || "Godot runtime error",
+        });
       } else if (data.type === "GODOT_EXIT") {
         appendGodotLog(`[Godot] Process exited with code ${data.code}`);
       } else if (data.type === "GODOT_SCREENSHOT" && data.dataUrl) {
@@ -3392,7 +3874,53 @@ async function launchGodotProject(project) {
       godotStatusOverlay.innerText = `Build Failed:\n${msg}`;
     }
     appendGodotLog(msg, "error");
+    flushPendingGodotStartWaiters({ ok: false, error: msg });
   }
+}
+
+async function launchGodotProjectAndWait(project, signal, timeoutMs = 20000) {
+  let settled = false;
+  let timer = null;
+  let abortHandler = null;
+
+  const startPromise = new Promise((resolve) => {
+    const finish = (res) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      if (signal && abortHandler) {
+        signal.removeEventListener("abort", abortHandler);
+      }
+      pendingGodotStartWaiters = pendingGodotStartWaiters.filter(
+        (fn) => fn !== finish,
+      );
+      resolve(res);
+    };
+
+    pendingGodotStartWaiters.push(finish);
+    timer = setTimeout(() => {
+      finish({ ok: false, error: "Timed out waiting for Godot Web runtime." });
+    }, timeoutMs);
+
+    if (signal) {
+      abortHandler = () => finish({ ok: false, error: "Aborted" });
+      if (signal.aborted) {
+        abortHandler();
+        return;
+      }
+      signal.addEventListener("abort", abortHandler, { once: true });
+    }
+  });
+
+  await launchGodotProject(project);
+  const startRes = await startPromise;
+  if (startRes.ok && !signal?.aborted) {
+    await new Promise((r) => setTimeout(r, 350));
+  }
+  return {
+    ...startRes,
+    logsText: godotLogsOutput ? godotLogsOutput.textContent || "" : "",
+  };
 }
 
 if (playGodotBtn) {
