@@ -415,7 +415,7 @@ function hasProjectScadFiles(projectDir, ignoreDirs = []) {
 }
 
 function injectUeScadPluginFallback(projectDir, uprojectPath) {
-  const ueDir = path.resolve(__dirname, "../ue");
+  const ueDir = path.resolve(__dirname, "../addons/ue");
   const pluginTemplateDir = path.join(ueDir, "Plugins", "ScadImporter");
   if (!fs.existsSync(pluginTemplateDir)) return;
 
@@ -456,7 +456,7 @@ function injectUeScadPluginFallback(projectDir, uprojectPath) {
 }
 
 function injectRustBuildFallback(projectDir) {
-  const rustDir = path.resolve(__dirname, "../rust");
+  const rustDir = path.resolve(__dirname, "../addons/rust");
   const buildRsSrc = path.join(rustDir, "build.rs");
   if (!fs.existsSync(buildRsSrc)) return;
 
@@ -482,7 +482,7 @@ function injectRustBuildFallback(projectDir) {
 }
 
 function injectGodotAddonFallback(projectDir, projectGodotPath) {
-  const godotDir = path.resolve(__dirname, "../godot");
+  const godotDir = path.resolve(__dirname, "../addons/godot");
   const addonDir = path.join(godotDir, "addons", "scad_importer");
   if (!fs.existsSync(addonDir)) return;
 

@@ -7,7 +7,7 @@ import {
 } from "scad-gltf-core/prompt";
 
 const rawGodotAddonModules = import.meta.glob(
-  "../../godot/addons/scad_importer/*.{gd,cfg}",
+  "../../addons/godot/addons/scad_importer/*.{gd,cfg}",
   { query: "?raw", import: "default", eager: true },
 );
 
@@ -22,7 +22,7 @@ export const GODOT_ADDON_FILES = Object.entries(rawGodotAddonModules)
     };
   });
 
-const rawRustBuildModules = import.meta.glob("../../rust/build.rs", {
+const rawRustBuildModules = import.meta.glob("../../addons/rust/build.rs", {
   query: "?raw",
   import: "default",
   eager: true,
@@ -37,14 +37,14 @@ export const RUST_TEMPLATE_FILES = Object.entries(rawRustBuildModules).map(
 );
 
 const rawUePluginModules = import.meta.glob(
-  "../../ue/Plugins/ScadImporter/**/*.{uplugin,cs,cpp,h}",
+  "../../addons/ue/Plugins/ScadImporter/**/*.{uplugin,cs,cpp,h}",
   { query: "?raw", import: "default", eager: true },
 );
 
 export const UE_PLUGIN_FILES = Object.entries(rawUePluginModules)
   .sort(([a], [b]) => a.localeCompare(b))
   .map(([filePath, content]) => {
-    const relativePath = filePath.replace(/^(\.\.\/)+ue\//, "");
+    const relativePath = filePath.replace(/^(\.\.\/)+addons\/ue\//, "");
     const lower = filePath.toLowerCase();
     let lang = "text";
     if (lower.endsWith(".cpp") || lower.endsWith(".h")) lang = "cpp";

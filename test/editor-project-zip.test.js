@@ -333,7 +333,7 @@ test("project-zip - exportProjectZip packs Rust, Web, and Godot projects with ca
 test("addons - UE ScadImportFactory.cpp and Rust build.rs include __scad_glbs fallback", () => {
   const repoRoot = path.resolve(__dirname, "..");
   const rustBuildRs = fs.readFileSync(
-    path.join(repoRoot, "rust/build.rs"),
+    path.join(repoRoot, "addons/rust/build.rs"),
     "utf-8",
   );
   assert.ok(rustBuildRs.includes("__scad_glbs"));
@@ -343,7 +343,7 @@ test("addons - UE ScadImportFactory.cpp and Rust build.rs include __scad_glbs fa
   const ueFactoryCpp = fs.readFileSync(
     path.join(
       repoRoot,
-      "ue/Plugins/ScadImporter/Source/ScadImporter/Private/ScadImportFactory.cpp",
+      "addons/ue/Plugins/ScadImporter/Source/ScadImporter/Private/ScadImportFactory.cpp",
     ),
     "utf-8",
   );
@@ -354,7 +354,7 @@ test("addons - UE ScadImportFactory.cpp and Rust build.rs include __scad_glbs fa
   assert.ok(ueFactoryCpp.includes("scad-convert"));
 
   const godotImporter = fs.readFileSync(
-    path.join(repoRoot, "godot/addons/scad_importer/scad_importer.gd"),
+    path.join(repoRoot, "addons/godot/addons/scad_importer/scad_importer.gd"),
     "utf-8",
   );
   assert.ok(godotImporter.includes("scad-convert"));

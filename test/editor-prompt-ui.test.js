@@ -4,20 +4,22 @@ import { register } from "node:module";
 
 const mockGlobMap = {
   godot: {
-    "../../godot/addons/scad_importer/scad_import.gd":
+    "../../addons/godot/addons/scad_importer/scad_import.gd":
       "@tool\nextends EditorImportPlugin",
-    "../../godot/addons/scad_importer/plugin.cfg": '[plugin]\nname="SCAD"',
+    "../../addons/godot/addons/scad_importer/plugin.cfg":
+      '[plugin]\nname="SCAD"',
   },
   rust: {
-    "../../rust/build.rs": "fn main() {}",
+    "../../addons/rust/build.rs": "fn main() {}",
   },
   ue: {
-    "../../ue/Plugins/ScadImporter/ScadImporter.uplugin": '{"FileVersion": 3}',
-    "../../ue/Plugins/ScadImporter/Source/ScadImporter/ScadImporter.Build.cs":
+    "../../addons/ue/Plugins/ScadImporter/ScadImporter.uplugin":
+      '{"FileVersion": 3}',
+    "../../addons/ue/Plugins/ScadImporter/Source/ScadImporter/ScadImporter.Build.cs":
       "public class ScadImporter {}",
-    "../../ue/Plugins/ScadImporter/Source/ScadImporter/Private/ScadImporter.cpp":
+    "../../addons/ue/Plugins/ScadImporter/Source/ScadImporter/Private/ScadImporter.cpp":
       '#include "ScadImporter.h"',
-    "../../ue/Plugins/ScadImporter/Source/ScadImporter/Public/ScadImporter.h":
+    "../../addons/ue/Plugins/ScadImporter/Source/ScadImporter/Public/ScadImporter.h":
       "#pragma once",
   },
 };

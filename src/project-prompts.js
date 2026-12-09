@@ -37,13 +37,19 @@ function loadTemplateFiles(projectType) {
   const templates = [];
 
   if (projectType === "bevy") {
-    const buildRsPath = path.join(DIR, "rust", "build.rs");
+    const buildRsPath = path.join(DIR, "addons", "rust", "build.rs");
     const content = readFile(buildRsPath);
     if (content !== null) {
       templates.push({ path: "build.rs", lang: "rust", content });
     }
   } else if (projectType === "godot") {
-    const addonDir = path.join(DIR, "godot", "addons", "scad_importer");
+    const addonDir = path.join(
+      DIR,
+      "addons",
+      "godot",
+      "addons",
+      "scad_importer",
+    );
     try {
       if (fs.existsSync(addonDir)) {
         for (const file of fs.readdirSync(addonDir)) {
@@ -67,8 +73,8 @@ function loadTemplateFiles(projectType) {
       console.error("Warning: Could not read addon directory.", e);
     }
   } else if (projectType === "ue") {
-    const pluginDir = path.join(DIR, "ue", "Plugins", "ScadImporter");
-    const ueDir = path.join(DIR, "ue");
+    const pluginDir = path.join(DIR, "addons", "ue", "Plugins", "ScadImporter");
+    const ueDir = path.join(DIR, "addons", "ue");
 
     function readDirRecursive(currentDir) {
       if (!fs.existsSync(currentDir)) return;

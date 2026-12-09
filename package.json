@@ -30,9 +30,7 @@
   "files": [
     "bin",
     "src",
-    "godot",
-    "rust",
-    "ue",
+    "addons",
     "editor/dist"
   ],
   "bin": {
